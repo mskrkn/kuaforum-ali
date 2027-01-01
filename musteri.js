@@ -1,6 +1,16 @@
 let shops = [], now = '', shop, barber, service, day, time, busyList = null, req = 0, lastDraw = '', daysFrom = '', attempt = null;
 const rpc = (fn, a) => http('/rest/v1/rpc/' + fn, a);
-const show = (id, v) => $(id).hidden = !v;
+const show = (id, v) => { $(id).hidden = !v; queueMicrotask(drawBar) };
+// ---- alttaki özet çubuğu ----
+let formSeen = false, rest = false; // rest: randevu alındı, yeni seçime kadar çubuk gizli
+new IntersectionObserver(e => { formSeen = e.at(-1).isIntersecting; drawBar() }).observe($('sInfo'));
+function drawBar() {
+  const on = !!shop && !rest && !formSeen && !!(service || barber && shop.barbers.length > 1);
+  $('bar').hidden = !on; document.body.classList.toggle('bar', on); if (!on) return;
+  $('barT').textContent = [barber?.name, service?.name].filter(Boolean).join(' • ');
+  const [text, btn, to] = !barber && shop.barbers?.length ? ['Berber seçin', 'Berber seç', 'sBarber'] : !service ? ['Şimdi hizmet seçin', 'Hizmet seç', 'sService'] : !time ? ['Saat seçin', 'Saat seç', 'sTime'] : [`${gun(day)}, ${time}`, 'Devam et', 'sInfo'];
+  $('barS').textContent = (service ? tl(service.price) + ' • ' : '') + text; $('barB').textContent = btn; $('barB').onclick = () => go(to);
+}
 const go = id => $(id).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 
 async function start() {
@@ -19,7 +29,7 @@ async function start() {
   const first = shops.find(s => s.id === want) || (shops.length === 1 && shops[0]);
   if (first) pickShop(first.id, true);
 }
-const mark = (box, attr, v) => box.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset[attr] === v); b.setAttribute('aria-pressed', b.dataset[attr] === v) });
+const mark = (box, attr, v) => box.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset[attr] === v); b.setAttribute('aria-pressed', b.dataset[attr] === v); queueMicrotask(drawBar) });
 
 function pickShop(id, quiet) {
   shop = shops.find(s => s.id === id); barber = service = day = time = null; req++; mark($('shops'), 'id', id); drawShop();
@@ -114,8 +124,10 @@ function drawTimes() {
     const full = () => toast('Seçtiğiniz saat az önce doldu. Başka bir saat seçin.', true);
     if (attempt) settle(attempt.token).then(ok => ok || full()); else full();
   }
-  const html = !list.length ? '<p class="mut">Bu gün için saat kalmadı. Başka bir gün seçin.</p>' : list.map(x =>
+  const btns = l => l.map(x =>
     `<button data-t="${x.t}" class="${x.s}" ${x.s ? 'disabled' : ''}><span>${x.t}</span>${x.s ? `<small>${x.s === 'full' ? 'Dolu' : 'Süre yetmez'}</small>` : ''}</button>`).join('');
+  const html = [['Sabah', 0, 720], ['Öğleden sonra', 720, 1020], ['Akşam', 1020, 1e4]].map(([n, a, b]) => [n, list.filter(x => mins(x.t) >= a && mins(x.t) < b)]).filter(g => g[1].length)
+    .map(([n, l]) => `<div class="tg"><h4>${n}</h4><div class="times">${btns(l)}</div></div>`).join('') || '<p class="mut">Bu gün için saat kalmadı. Başka bir gün seçin.</p>';
   if (html !== lastDraw) { $('times').innerHTML = lastDraw = html } mark($('times'), 't', time || '-');
 }
 // ---- Robot kontrolü (Cloudflare Turnstile) ----
@@ -145,24 +157,33 @@ function pickTime(t) {
   drawSum(); loadBot(); go('sInfo');
 }
 const drawSum = () => $('sum').textContent = `${barber ? barber.name + ' • ' : ''}${gun(day)}, ${time} • ${service.name} • ${tl(service.price)}`;
-function booked(status) {
-  attempt = time = null; show('sInfo', false);
-  toast(status === 'confirmed' ? 'Randevunuz onaylandı.' : 'Randevunuz alındı. Kuaför onaylayınca burada göreceksiniz.');
+const calOf = b => { const s = shops.find(x => x.name === b.shop); return { ...b, phone: b.shop_phone, address: [b.address, s?.city].filter(Boolean).join(', '), duration: b.duration || s?.services.find(v => v.name === b.service)?.duration } };
+function booked(b) {
+  attempt = time = null; rest = true; show('sInfo', false); mark($('times'), 't', '-');
+  const ok = b.status === 'confirmed', c = calOf(b);
+  $('doneT').textContent = ok ? 'Randevunuz onaylandı' : 'Randevunuz alındı'; $('doneTime').textContent = b.start.slice(11); $('doneDay').textContent = gun(b.start);
+  $('doneList').innerHTML = [['Berber', b.barber], ['Hizmet', b.service], ['Ücret', tl(b.price)], ['Adres', c.address]].filter(x => x[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+  $('doneNote').textContent = ok ? 'Gelemeyecekseniz bu sayfadaki Randevularım bölümünden iptal edin.' : 'Kuaför onaylayınca durumu bu sayfadaki Randevularım bölümünde göreceksiniz.';
+  $('doneMap').hidden = !c.address; $('doneMap').href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([b.shop, c.address].join(', '));
+  $('doneCal').onclick = () => addCal(c); if (!$('done').open) $('done').showModal();
 }
+$('done').onclose = () => go('mine');
 // Yanıtı gelmeyen istek aslında kaydolmuş mu?
 async function settle(token) {
-  const b = (await loadMine())?.find(x => x.token === token); if (b) booked(b.status); return !!b;
+  const b = (await loadMine())?.find(x => x.token === token); if (b) booked(b); return !!b;
 }
+let mineNow = [];
 async function loadMine() {
   const tokens = store.get('tokens', []); if (!tokens.length) return show('mine', false);
   let list; try { list = await rpc('my_bookings', { p_tokens: tokens.slice(-50) }) } catch { return }
-  show('mine', list.length);
+  show('mine', list.length); mineNow = list;
   // Yaklaşanlar en yakından başlar, ardından geçmiş
   const up = list.filter(b => b.can_cancel).reverse(), old = list.filter(b => !b.can_cancel).slice(0, 3);
   $('mineList').innerHTML = [...up, ...old].map(b => `<div class="card"><div class="row sb"><span class="big">${gun(b.start)}, ${esc(b.start.slice(11))}</span><span class="st ${esc(b.status)}">${DURUM[b.status]}${b.status === 'cancelled' && b.cancelled_by === 'shop' ? ' (işletme)' : ''}</span></div>
-    <p class="mut">${esc(b.shop)} • ${b.barber ? esc(b.barber) + ' • ' : ''}${esc(b.service)} • ${tl(b.price)}</p>${b.can_cancel ? `<div class="row">${b.shop_phone ? `<a class="btn" href="tel:${esc(b.shop_phone)}">Ara</a>${/^05/.test(b.shop_phone) ? `<a class="btn" target="_blank" rel="noopener" href="${esc(wa(b.shop_phone, `Merhaba, ${gun(b.start)} saat ${b.start.slice(11)} için ${b.service} randevusu aldım.`))}">WhatsApp</a>` : ''}` : ''}<button class="red" data-cancel="${esc(b.token)}">İptal et</button></div>` : ''}</div>`).join('');
+    <p class="mut">${esc(b.shop)} • ${b.barber ? esc(b.barber) + ' • ' : ''}${esc(b.service)} • ${tl(b.price)}</p>${b.can_cancel ? `<div class="row">${b.shop_phone ? `<a class="btn" href="tel:${esc(b.shop_phone)}">Ara</a>${/^05/.test(b.shop_phone) ? `<a class="btn" target="_blank" rel="noopener" href="${esc(wa(b.shop_phone, `Merhaba, ${gun(b.start)} saat ${b.start.slice(11)} için ${b.service} randevusu aldım.`))}">WhatsApp</a>` : ''}` : ''}<button data-cal="${esc(b.token)}">Takvime ekle</button><button class="red" data-cancel="${esc(b.token)}">İptal et</button></div>` : ''}</div>`).join('');
   return list;
 }
+for (const x of ['shops', 'chairs', 'services', 'days', 'times']) $(x).addEventListener('click', () => { rest = false });
 $('shops').onclick = e => { const b = e.target.closest('button'); if (b) pickShop(b.dataset.id) };
 $('chairs').onclick = e => { const b = e.target.closest('button'); if (b) pickBarber(b.dataset.id) };
 $('services').onclick = e => { const b = e.target.closest('button'); if (b) pickService(b.dataset.id) };
@@ -173,6 +194,7 @@ $('kvkkBtn').onclick = () => {
   $('kvkkKeep').textContent = shop.keep_months; $('kvkk').showModal(); $('kvkk').scrollTop = 0;
 };
 $('mineList').onclick = e => {
+  const k = e.target.closest('[data-cal]'); if (k) return addCal(calOf(mineNow.find(x => x.token === k.dataset.cal)));
   const b = e.target.closest('[data-cancel]'); if (!b) return;
   busy(b, async () => {
     if (!await ask('Randevunuz iptal edilsin mi? Saat başkalarına açılacak.', 'Evet, iptal et')) return;
@@ -189,17 +211,19 @@ $('form').onsubmit = e => {
     const key = [shop.id, barber?.id, service.id, day, time, phone].join('|'); if (attempt?.key !== key) attempt = { key, token: uuid() };
     const { token } = attempt, tokens = store.get('tokens', []); if (!tokens.includes(token)) store.set('tokens', [...tokens, token]);
     store.set('me', { name, phone });
+    // Yanıt beklenirken saat listesi yenilenip seçimi silebilir; onay ekranı bu kopyayı kullanır
+    const snap = { start: day + 'T' + time, barber: barber?.name, service: service.name, price: service.price, duration: service.duration, shop: shop.name, address: shop.address, shop_phone: shop.phone };
     let r;
     try { r = await rpc('book', { p_shop: shop.id, p_service: service.id, p_start: day + 'T' + time, p_name: name, p_phone: phone, p_token: token, p_price: service.price, p_proof: human, ...(barber && { p_barber: barber.id }) }) }
     catch (err) {
       if (err.code === 'P0001') { // kesin ret: kayıt açılmadı
         attempt = null; store.set('tokens', store.get('tokens', []).filter(x => x !== token)); await refreshShops(); if (service) await loadBusy(); throw err;
       }
-      if (await settle(token)) { loadBusy(); return go('mine') }
+      if (await settle(token)) return loadBusy();
       throw new Error('Yanıt alınamadı. Düğmeye tekrar dokunun; aynı randevu iki kez açılmaz.');
     } finally { newProof() }
-    booked(r.status);
-    await Promise.all([loadBusy(), loadMine()]); go('mine');
+    booked({ ...snap, status: r.status });
+    await Promise.all([loadBusy(), loadMine()]);
   });
 };
 // Başkasının aldığı saat birkaç saniye içinde "Dolu" olur

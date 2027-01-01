@@ -11,7 +11,7 @@
 <section id="sShop" hidden><h2>Kuaför seçin</h2><div id="shops" class="stack"></div></section>
 <section id="sBarber" hidden><div><h2 id="shopName"></h2><p class="mut" id="shopInfo"></p></div><h3 id="chairsT">Berberinizi seçin</h3><div id="chairs" class="chairs"></div></section>
 <section id="sService" hidden><h3>Hizmet</h3><div id="services" class="stack"></div></section>
-<section id="sTime" hidden><h3>Gün</h3><div id="days" class="days"></div><div class="row sb"><h3 id="dayTitle"></h3><span class="mut" id="live"></span></div><div id="times" class="times"></div></section>
+<section id="sTime" hidden><h3>Gün</h3><div id="days" class="days"></div><div class="row sb"><h3 id="dayTitle"></h3><span class="mut" id="live"></span></div><div id="times" class="stack"></div></section>
 <section id="sInfo" hidden><h3>Bilgileriniz</h3>
 <form id="form" class="card"><p class="big" id="sum"></p>
 <div class="two"><label>Ad soyad<input id="name" autocomplete="name" maxlength="60" required></label><label>Telefon<input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="05XX XXX XX XX" maxlength="20" required></label></div>
@@ -20,7 +20,11 @@
 <p class="mut">Bilgileriniz yalnızca randevunuz için kullanılır. <button type="button" class="link" id="kvkkBtn">Aydınlatma metni</button></p></form></section>
 </main>
 <footer class="mut">Kuaför müsünüz? <a class="link" href="panel.html#basvuru">İşletmenizi ekleyin</a></footer>
+<div id="bar" hidden><div><b id="barT"></b><small id="barS"></small></div><button class="main" id="barB"></button></div>
 <div id="toast" role="status"></div>
+<dialog id="done" aria-labelledby="doneT"><div><svg class="tick" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><path d="M20 33l8.5 8.5L45 24"/></svg><h2 id="doneT" tabindex="-1" autofocus></h2>
+<p class="when"><b id="doneTime"></b><span id="doneDay"></span></p><dl id="doneList"></dl><p class="mut" id="doneNote"></p>
+<div class="two"><button id="doneCal">Takvime ekle</button><a class="btn" id="doneMap" target="_blank" rel="noopener">Yol tarifi</a></div><form method="dialog"><button class="main wide">Tamam</button></form></div></dialog>
 <dialog id="ask"><form method="dialog"><p id="askText"></p><div class="row"><button value="yes" class="main" id="askYes"></button><button value="no">Vazgeç</button></div></form></dialog>
 <dialog id="kvkk"><div><h2>Aydınlatma metni</h2>
 <div id="kvkkBody" class="stack">

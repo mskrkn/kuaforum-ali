@@ -39,6 +39,20 @@ const hhmm = m => String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).pad
 const tl = n => Number(n).toLocaleString('tr-TR') + ' TL';
 const tel = p => p.replace(/^(\d{4})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4');
 const wa = (p, msg) => 'https://wa.me/9' + p + '?text=' + encodeURIComponent(msg);
+// Türkiye saati (UTC+3, yaz saati yok) -> takvim biçimi
+const calUtc = (s, add = 0) => new Date(Date.parse(s + ':00+03:00') + add * 60000).toISOString().replace(/[-:]|\.\d+/g, '');
+// Apple cihazlar .ics dosyasını doğrudan takvime ekler; diğerlerinde Google Takvim açılır. Müşteri adı ve telefonu yazılmaz.
+function addCal(x) {
+  const from = calUtc(x.start), to = calUtc(x.start, x.duration || 30), title = `${x.shop} randevusu`, where = [x.shop, x.address].filter(Boolean).join(', ');
+  const info = [[x.barber, x.service].filter(Boolean).join(', '), x.phone && 'Telefon: ' + tel(x.phone), 'Randevunuzun güncel durumu: ' + location.origin + location.pathname].filter(Boolean).join('\n');
+  if (!/iPhone|iPad|Macintosh/.test(navigator.userAgent)) return void window.open('https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: title, dates: from + '/' + to, details: info, location: where, ctz: 'Europe/Istanbul' }), '_blank', 'noopener');
+  const e = s => s.replace(/[\\;,]/g, '\\$&').replace(/\n/g, '\\n');
+  // Satırlar en çok 75 bayt olabilir; Türkçe harfler 2 bayttır
+  const fold = l => { const out = []; let cur = '', n = 0; for (const c of l) { const k = new TextEncoder().encode(c).length; if (n + k > 73) { out.push(cur); cur = ' '; n = 1 } cur += c; n += k } return [...out, cur].join('\r\n') };
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kuaforum Ali//Randevu//TR', 'METHOD:PUBLISH', 'BEGIN:VEVENT', 'UID:' + from + '-' + (x.duration || 30) + '@kuaforum-ali', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, ''), 'DTSTART:' + from, 'DTEND:' + to, 'SUMMARY:' + e(title), 'LOCATION:' + e(where), 'DESCRIPTION:' + e(info),
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(title), 'TRIGGER:-PT1H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' })); a.download = 'randevu.ics'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
 const DURUM = { pending: 'Onay bekliyor', confirmed: 'Onaylandı', done: 'Tamamlandı', noshow: 'Gelmedi', cancelled: 'İptal edildi' };
 
 let toastT;
