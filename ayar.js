@@ -4,4 +4,5 @@ window.AYAR = {
   url: "https://povbhowiafsmxitfaphd.supabase.co", // örnek: https://abcdefgh.supabase.co
   anahtar: "sb_publishable_tutrh-Fc1_vkcrS-xo4Y9w_F2S4rZyQ", // örnek: sb_publishable_...
   turnstile: "0x4AAAAAAHMm1xb61KMXG9d6", // Cloudflare Turnstile "Site Key", örnek: 0x4AAA... ("Secret Key" buraya YAZILMAZ)
+  tekIsletme: true, // true: yalnızca Kuaförüm Ali görünür (başvuru/hesap açma gizlenir). Çoklu işletme için false yapın.
 };

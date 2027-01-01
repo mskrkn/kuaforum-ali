@@ -1,41 +1,220 @@
 <!doctype html>
-<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kuaför paneli</title><meta name="robots" content="noindex"><meta name="theme-color" content="#0a0a0a"><link rel="manifest" href="panel-manifest.json"><link rel="icon" href="ikon-kucuk.png"><link rel="apple-touch-icon" href="ikon-192.png"><link rel="stylesheet" href="stil.css"></head>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Kuaför paneli — Kuaförüm Ali</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#090807">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="manifest" href="panel-manifest.json">
+  <link rel="icon" href="ikon-kucuk.png">
+  <link rel="apple-touch-icon" href="ikon-192.png">
+  <link rel="stylesheet" href="stil.css">
+</head>
 <body>
-<header><a class="brand" href="./"><img src="ikon-kucuk.png" alt="" width="36" height="36">KUAFÖR PANELİ</a><button class="link" id="out" hidden>Çıkış</button></header>
-<main>
-<div id="status" class="note" role="status" hidden></div>
-<section id="login" hidden><h1 id="loginTitle">Giriş yapın</h1>
-<form id="loginForm" class="card"><label>E-posta<input id="email" type="email" autocomplete="username" required></label><label id="passL">Şifre<input id="pass" type="password" autocomplete="current-password" minlength="8" required></label>
-<button class="main wide" id="loginBtn">Giriş yap</button><div class="row sb"><button type="button" class="link" id="toSign">İşletmem için hesap aç</button><button type="button" class="link" id="forgot">Şifremi unuttum</button></div></form></section>
-<section id="newPass" hidden><h1>Yeni şifre</h1><form id="newPassForm" class="card"><label>Yeni şifre (en az 8 karakter)<input id="pass2" type="password" autocomplete="new-password" minlength="8" required></label><button class="main">Kaydet</button></form></section>
-<nav id="tabs" class="tabs" hidden></nav>
-<section id="tDay" hidden><h1 id="shopTitle"></h1><label id="shopPickL" hidden>İşletme<select id="shopPick"></select></label>
-<p id="guard" class="note" hidden></p><div id="pend" class="stack"></div>
-<div class="row sb"><h2 id="dTitle"></h2><div class="row"><button id="prev" aria-label="Önceki gün">‹</button><button id="today">Bugün</button><button id="next" aria-label="Sonraki gün">›</button></div></div>
-<div class="row sb"><p class="mut" id="dSum"></p><div class="row"><button id="addB">Randevu ekle</button><button id="blockB">Saat kapat</button></div></div>
-<label id="bfL" hidden>Berber<select id="bf"></select></label>
-<div id="list" class="stack"></div></section>
-<section id="tSet" hidden><h1>Ayarlar</h1>
-<div class="card"><h2>Berberler</h2><p class="mut">Buraya yazdığınız ad müşterinin gördüğü koltuğun sırtında yazar. Her berberin takvimi ayrıdır.</p><div id="brb" class="stack"></div><button id="brbAdd">Berber ekle</button></div>
-<div class="card"><h2>Hizmetler</h2><div id="svc" class="stack"></div><button id="svcAdd">Hizmet ekle</button></div>
-<form id="setForm" class="card"><h2>Çalışma düzeni</h2><div id="hours" class="stack"></div>
-<label class="chk"><input type="checkbox" id="lunchOn">Mola saati var</label><div class="two"><label>Mola başlangıcı<input type="time" id="ls"></label><label>Mola bitişi<input type="time" id="le"></label></div>
-<div class="two"><label>Saat aralığı<select id="slot"><option value="15">15 dakika</option><option value="20">20 dakika</option><option value="30">30 dakika</option><option value="60">60 dakika</option></select></label><label>Kaç gün sonrasına kadar randevu alınabilsin?<input type="number" id="maxd" min="1" max="90" required></label></div>
-<label class="chk"><input type="checkbox" id="auto">Randevuları otomatik onayla</label>
-<h2>İşletme bilgileri</h2><div class="two"><label>İşletme adı<input id="sn" maxlength="80" required></label><label>Telefon<input id="sp" type="tel" required></label><label>İl / ilçe<input id="sc" maxlength="80"></label><label>Adres<input id="sa" maxlength="200" required></label></div>
-<h2>Müşteri verileri (KVKK)</h2><p class="mut">Bu bilgiler müşterinin gördüğü aydınlatma metnine yazılır.</p><div class="two"><label>Yasal unvan ya da işletme sahibinin adı soyadı<input id="sl" maxlength="120" required></label><label>Ad ve telefon randevudan kaç ay sonra silinsin?<input type="number" id="km" min="1" max="60" required></label></div>
+<header>
+  <a class="brand" href="./"><img src="ikon-kucuk.png" alt="" width="34" height="34"><span>KUAFÖR PANELİ</span></a>
+  <button class="hdr-btn" id="out" hidden>Çıkış</button>
+</header>
 
-<div id="setWarn" class="note" role="alert" hidden></div><button class="main wide">Ayarları kaydet</button></form>
-<div class="card"><h2>Müşteri bilgisi ara ve sil</h2><p class="mut">Müşteri bilgilerini görmek ya da sildirmek istediğinde kullanın.</p><form id="custF" class="row"><input id="cq" aria-label="Ad ya da telefon" placeholder="Ad ya da telefon" maxlength="60" style="flex:1 1 180px;width:auto" required><button>Ara</button></form><div id="cust" class="stack"></div></div>
-<div class="card"><h2>Müşteri bağlantınız</h2><p id="lnk" style="overflow-wrap:anywhere"></p><button id="copy">Bağlantıyı kopyala</button></div></section>
-<section id="tApply" hidden><h1>İşletme başvurusu</h1><p class="mut">Başvurunuzu yönetici inceler. Onaylanana kadar işletmeniz müşterilere görünmez.</p>
-<form id="applyForm" class="card"><div class="two"><label>İşletme adı<input id="an" maxlength="80" required></label><label>Yetkili adı soyadı<input id="ao" maxlength="60" required></label><label>Telefon<input id="ap" type="tel" placeholder="05XX XXX XX XX" required></label><label>İl / ilçe<input id="ac" maxlength="80" required></label><label>Adres<input id="aa" maxlength="200" required></label><label>Tür<select id="at"><option>Erkek kuaförü</option><option>Kadın kuaförü</option><option>Güzellik salonu</option><option>Berber</option></select></label></div><button class="main wide">Başvuruyu gönder</button></form></section>
-<section id="tAdmin" hidden><h1>İşletmeler</h1><div id="adm" class="stack"></div></section>
+<main>
+  <div id="status" class="note" role="status" hidden></div>
+
+  <section id="login" hidden>
+    <div><div class="sec-eyebrow">Yönetim</div><h1 id="loginTitle">Giriş yapın</h1></div>
+    <form id="loginForm" class="card">
+      <label>E-posta<input id="email" type="email" autocomplete="username" required></label>
+      <label id="passL">Şifre<input id="pass" type="password" autocomplete="current-password" minlength="8" required></label>
+      <button class="main wide" id="loginBtn">Giriş yap</button>
+      <div class="row sb">
+        <button type="button" class="link" id="toSign">İşletmem için hesap aç</button>
+        <button type="button" class="link" id="forgot">Şifremi unuttum</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="newPass" hidden>
+    <h1>Yeni şifre</h1>
+    <form id="newPassForm" class="card">
+      <label>Yeni şifre (en az 8 karakter)<input id="pass2" type="password" autocomplete="new-password" minlength="8" required></label>
+      <button class="main wide">Kaydet</button>
+    </form>
+  </section>
+
+  <nav id="tabs" class="tabs" hidden></nav>
+
+  <section id="tDay" hidden>
+    <div class="sec-head">
+      <div><div class="sec-eyebrow">Günlük Akış</div><h1 id="shopTitle"></h1></div>
+      <label id="shopPickL" hidden style="min-width:190px">İşletme<select id="shopPick"></select></label>
+    </div>
+    <p id="guard" class="note warn-box" hidden></p>
+    <div id="kpis" class="kpis"></div>
+    <div id="pend" class="stack"></div>
+    <div class="row sb">
+      <h2 id="dTitle"></h2>
+      <div class="row">
+        <button id="prev" class="sm" aria-label="Önceki gün">‹</button>
+        <button id="today" class="sm">Bugün</button>
+        <button id="next" class="sm" aria-label="Sonraki gün">›</button>
+      </div>
+    </div>
+    <div class="row sb">
+      <p class="mut tnum" id="dSum"></p>
+      <div class="row">
+        <button id="addB" class="main sm">+ Randevu ekle</button>
+        <button id="blockB" class="sm">Saat kapat</button>
+      </div>
+    </div>
+    <label id="bfL" hidden>Berber<select id="bf"></select></label>
+    <div id="list" class="stack"></div>
+  </section>
+
+  <section id="tSet" hidden>
+    <div><div class="sec-eyebrow">Yapılandırma</div><h1>Ayarlar</h1></div>
+    <nav id="setNav" class="subtabs" aria-label="Ayar kategorileri">
+      <button type="button" class="on" data-sg="team">Berber &amp; Hizmet</button>
+      <button type="button" data-sg="hours">Çalışma Düzeni</button>
+      <button type="button" data-sg="info">İşletme &amp; KVKK</button>
+      <button type="button" data-sg="share">Müşteri &amp; Paylaşım</button>
+    </nav>
+
+    <div class="card" data-sg="team">
+      <h2>Berberler</h2>
+      <p class="mut">Buraya yazdığınız ad müşterinin gördüğü koltuğun sırtında ve isim plakasında yazar. Her berberin takvimi ayrıdır.</p>
+      <div id="brb" class="stack"></div>
+      <button type="button" id="brbAdd">+ Berber ekle</button>
+    </div>
+
+    <div class="card" data-sg="team">
+      <h2>Hizmetler</h2>
+      <div id="svc" class="stack"></div>
+      <button type="button" id="svcAdd">+ Hizmet ekle</button>
+    </div>
+
+    <form id="setForm" class="card" data-sg="hours info">
+      <div class="stack" data-sg="hours">
+        <h2>Çalışma düzeni</h2>
+        <div id="hours" class="stack"></div>
+        <label class="chk"><input type="checkbox" id="lunchOn">Mola saati var</label>
+        <div class="two">
+          <label>Mola başlangıcı<input type="time" id="ls"></label>
+          <label>Mola bitişi<input type="time" id="le"></label>
+        </div>
+        <div class="two">
+          <label>Saat aralığı<select id="slot"><option value="15">15 dakika</option><option value="20">20 dakika</option><option value="30">30 dakika</option><option value="60">60 dakika</option></select></label>
+          <label>Kaç gün sonrasına kadar randevu alınabilsin?<input type="number" id="maxd" min="1" max="90" required></label>
+        </div>
+        <div class="two">
+          <label>Online iptal sınırı (dakika önce, 0 = sınırsız)<input type="number" id="cm" min="0" max="1440" value="60" required></label>
+          <label class="chk" style="align-self:end"><input type="checkbox" id="auto">Randevuları otomatik onayla</label>
+        </div>
+      </div>
+
+      <div class="stack" data-sg="info" hidden>
+        <h2>İşletme bilgileri</h2>
+        <div class="two">
+          <label>İşletme adı<input id="sn" maxlength="80" required></label>
+          <label>Telefon<input id="sp" type="tel" required></label>
+          <label>İl / ilçe<input id="sc" maxlength="80"></label>
+          <label>Adres<input id="sa" maxlength="200" required></label>
+        </div>
+        <h2 style="margin-top:8px">Müşteri verileri (KVKK)</h2>
+        <p class="mut">Bu bilgiler müşterinin gördüğü aydınlatma metnine yazılır.</p>
+        <div class="two">
+          <label>Yasal unvan ya da işletme sahibinin adı soyadı<input id="sl" maxlength="120" required></label>
+          <label>Ad ve telefon randevudan kaç ay sonra silinsin?<input type="number" id="km" min="1" max="60" required></label>
+        </div>
+      </div>
+
+      <div id="setWarn" class="note warn-box" role="alert" hidden></div>
+      <button class="main wide">Ayarları kaydet</button>
+    </form>
+
+    <div class="card" data-sg="share" hidden>
+      <h2>Müşteri bilgisi ara ve sil</h2>
+      <p class="mut">Müşteri bilgilerini görmek ya da sildirmek istediğinde kullanın.</p>
+      <form id="custF" class="row">
+        <input id="cq" aria-label="Ad ya da telefon" placeholder="Ad ya da telefon" maxlength="60" style="flex:1 1 180px;width:auto" required>
+        <button>Ara</button>
+      </form>
+      <div id="cust" class="stack"></div>
+    </div>
+
+    <div class="card" data-sg="share" hidden>
+      <h2>Müşteri bağlantınız</h2>
+      <p id="lnk" style="overflow-wrap:anywhere;color:var(--gold-hi);font-weight:500"></p>
+      <button type="button" id="copy">Bağlantıyı kopyala</button>
+    </div>
+  </section>
+
+  <section id="tApply" hidden>
+    <h1>İşletme başvurusu</h1>
+    <p class="mut">Başvurunuzu yönetici inceler. Onaylanana kadar işletmeniz müşterilere görünmez.</p>
+    <form id="applyForm" class="card">
+      <div class="two">
+        <label>İşletme adı<input id="an" maxlength="80" required></label>
+        <label>Yetkili adı soyadı<input id="ao" maxlength="60" required></label>
+        <label>Telefon<input id="ap" type="tel" placeholder="05XX XXX XX XX" required></label>
+        <label>İl / ilçe<input id="ac" maxlength="80" required></label>
+        <label>Adres<input id="aa" maxlength="200" required></label>
+        <label>Tür<select id="at"><option>Erkek kuaförü</option><option>Kadın kuaförü</option><option>Güzellik salonu</option><option>Berber</option></select></label>
+      </div>
+      <button class="main wide">Başvuruyu gönder</button>
+    </form>
+  </section>
+
+  <section id="tAdmin" hidden>
+    <h1>İşletmeler</h1>
+    <div id="adm" class="stack"></div>
+  </section>
 </main>
+
 <div id="toast" role="status"></div>
-<dialog id="ask"><form method="dialog"><p id="askText"></p><div class="row"><button value="yes" class="main" id="askYes"></button><button value="no">Vazgeç</button></div></form></dialog>
-<dialog id="addD"><form id="addF"><h2>Randevu ekle</h2><label>Berber<select id="bb"></select></label><label>Hizmet<select id="bs"></select></label><div class="two"><label>Tarih<input type="date" id="bd" required></label><label>Saat<input type="time" id="bt" required></label></div><label>Müşteri adı<input id="bn" maxlength="60" required></label><label>Telefon (isteğe bağlı)<input id="bp" type="tel"></label><div class="row"><button class="main">Kaydet</button><button type="button" data-x>Vazgeç</button></div></form></dialog>
-<dialog id="blockD"><form id="blockF"><h2>Saat kapat</h2><p class="mut">Müşteriler bu aralığı dolu görür.</p><label>Berber<select id="kb"></select></label><label>Tarih<input type="date" id="kd" required></label><div class="two"><label>Başlangıç<input type="time" id="k1" required></label><label>Bitiş<input type="time" id="k2" required></label></div><label>Not (yalnızca siz görürsünüz)<input id="kn" maxlength="80"></label><div class="row"><button class="main">Kapat</button><button type="button" data-x>Vazgeç</button></div></form></dialog>
-<script src="ayar.js"></script><script src="ortak.js"></script><script src="panel.js"></script>
-</body></html>
+
+<dialog id="ask">
+  <form method="dialog">
+    <p id="askText"></p>
+    <div class="row"><button value="yes" class="main" id="askYes"></button><button value="no">Vazgeç</button></div>
+  </form>
+</dialog>
+
+<dialog id="addD">
+  <form id="addF">
+    <h2>Randevu ekle</h2>
+    <label>Berber<select id="bb"></select></label>
+    <label>Hizmet<select id="bs"></select></label>
+    <div class="two">
+      <label>Tarih<input type="date" id="bd" required></label>
+      <label>Saat<input type="time" id="bt" required></label>
+    </div>
+    <label>Müşteri adı<input id="bn" maxlength="60" required></label>
+    <label>Telefon (isteğe bağlı)<input id="bp" type="tel"></label>
+    <div class="row"><button class="main">Kaydet</button><button type="button" data-x>Vazgeç</button></div>
+  </form>
+</dialog>
+
+<dialog id="blockD">
+  <form id="blockF">
+    <h2>Saat kapat</h2>
+    <p class="mut">Müşteriler bu aralığı dolu görür.</p>
+    <label>Berber<select id="kb"></select></label>
+    <label>Tarih<input type="date" id="kd" required></label>
+    <label class="chk"><input type="checkbox" id="kAll">Tüm günü kapat</label>
+    <div class="two">
+      <label>Başlangıç<input type="time" id="k1" required></label>
+      <label>Bitiş<input type="time" id="k2" required></label>
+    </div>
+    <label>Not (yalnızca siz görürsünüz)<input id="kn" maxlength="80" placeholder="İzin, toplantı vb."></label>
+    <div class="row"><button class="main">Kapat</button><button type="button" data-x>Vazgeç</button></div>
+  </form>
+</dialog>
+
+<script src="ayar.js"></script>
+<script src="ortak.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>
