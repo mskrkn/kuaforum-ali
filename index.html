@@ -5,11 +5,12 @@
 <body>
 <header><a class="brand" href="./"><img src="ikon-kucuk.png" alt="" width="36" height="36">KUAFÖRÜM ALİ</a><a class="link" href="panel.html">Kuaför girişi</a></header>
 <main>
-<div class="hero"><img class="logo" src="logo.webp" alt="Kuaförüm Ali, Hair Salon &amp; Barber" width="720" height="724"><div><h1>Gününü seç, saatini ayırt.</h1><p>Boş saatleri canlı gör, randevunu bir dakikada al.</p></div></div>
+<div class="hero"><img class="logo" src="logo.webp" alt="Kuaförüm Ali, Hair Salon &amp; Barber" width="720" height="724"><div><h1>Berberini seç, saatini ayırt.</h1><p>Boş saatleri canlı gör, randevunu bir dakikada al.</p></div></div>
 <div id="status" class="note" role="status">Yükleniyor…</div>
 <section id="mine" hidden><h2>Randevularım</h2><div id="mineList" class="stack"></div></section>
 <section id="sShop" hidden><h2>Kuaför seçin</h2><div id="shops" class="stack"></div></section>
-<section id="sService" hidden><div><h2 id="shopName"></h2><p class="mut" id="shopInfo"></p></div><h3>Hizmet</h3><div id="services" class="stack"></div></section>
+<section id="sBarber" hidden><div><h2 id="shopName"></h2><p class="mut" id="shopInfo"></p></div><h3 id="chairsT">Berberinizi seçin</h3><div id="chairs" class="chairs"></div></section>
+<section id="sService" hidden><h3>Hizmet</h3><div id="services" class="stack"></div></section>
 <section id="sTime" hidden><h3>Gün</h3><div id="days" class="days"></div><div class="row sb"><h3 id="dayTitle"></h3><span class="mut" id="live"></span></div><div id="times" class="times"></div></section>
 <section id="sInfo" hidden><h3>Bilgileriniz</h3>
 <form id="form" class="card"><p class="big" id="sum"></p>
@@ -24,7 +25,7 @@
 <dialog id="kvkk"><div><h2>Aydınlatma metni</h2>
 <div id="kvkkBody" class="stack">
 <h3>Veri sorumlusu</h3><p id="kvkkWho"></p>
-<h3>Hangi bilgiler, ne için?</h3><p>Ad soyad, telefon numarası ve randevu bilgileriniz (hizmet, tarih, saat, ücret, durum); randevunuzu oluşturmak, onaylamak, yürütmek ve gerektiğinde sizinle iletişim kurmak için işlenir.</p>
+<h3>Hangi bilgiler, ne için?</h3><p>Ad soyad, telefon numarası ve randevu bilgileriniz (berber, hizmet, tarih, saat, ücret, durum); randevunuzu oluşturmak, onaylamak, yürütmek ve gerektiğinde sizinle iletişim kurmak için işlenir.</p>
 <h3>Nasıl toplanır, hukuki sebebi nedir?</h3><p>Bu sayfadaki formla elektronik ortamda ya da telefonla veya işletmede randevu aldığınızda işletme tarafından kaydedilerek toplanır. Hukuki sebep, 6698 sayılı Kanunun 5. maddesinin 2. fıkrasının (c) bendidir: sizinle kurulan hizmet ilişkisi için işlemenin gerekli olması. Sahte randevuları önlemeye yönelik işlemlerde ise aynı fıkranın (f) bendi, yani işletmenin meşru menfaatidir.</p>
 <h3>Kimlerle paylaşılır?</h3><p>Bilgilerinizi işletme ve teknik işletim için platform yöneticisi görebilir. Veritabanı, hizmet sağlayıcı Supabase'in yurt dışındaki sunucularında tutulur; yurt dışına aktarım Kanunun 9. maddesine tabidir. Sayfa GitHub üzerinden yayımlanır; sahte randevuları önlemek için Cloudflare Turnstile robot kontrolü kullanılır. Sayfayı kullandığınızda IP adresiniz, Cloudflare'e ayrıca tarayıcınıza ait teknik bilgiler, bu sağlayıcılara ulaşır. Diğer müşteriler yalnızca saatin dolu olduğunu görür.</p>
 <h3>Ne kadar saklanır?</h3><p>Randevu tarihinden <span id="kvkkKeep"></span> ay sonra adınız ve telefonunuz silinir; randevu kaydı kimliğiniz olmadan kalır. Aynı bağlantıdan çok sayıda randevu alınmasını önlemek için IP adresinizin geri çevrilemeyen bir özeti 24 saatlik sayım için tutulur, ardından silinir. Adınız, telefonunuz ve randevu kodlarınız kolaylık için bu telefonun tarayıcısında da tutulur; tarayıcınızın site verilerini temizleyerek silebilirsiniz.</p>

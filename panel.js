@@ -1,8 +1,9 @@
-let ses = store.get('ses', null), me = null, shop = null, day = '', now = '', items = [], tab = 'tDay', signup = location.hash === '#basvuru', req = 0, known = null, refreshing = null, shown = '';
+let ses = store.get('ses', null), me = null, shop = null, day = '', now = '', items = [], tab = 'tDay', signup = location.hash === '#basvuru', req = 0, known = null, refreshing = null, shown = '', only1 = '';
 const SECS = ['login', 'newPass', 'tDay', 'tSet', 'tApply', 'tAdmin'];
 const only = id => SECS.forEach(s => $(s).hidden = s !== id);
 
 // ---- oturum ----
+const many = () => (shop?.barbers || []).length > 1;
 const keep = r => { ses = { a: r.access_token, r: r.refresh_token, e: Date.now() + r.expires_in * 1000, u: r.user?.id }; store.set('ses', ses) };
 // Panel iki pencerede açıksa oturumu biri yeniler, diğeri onun yenilediğini kullanır
 const adopt = () => { const s = store.get('ses', null); if (!s || !ses || s.r === ses.r) return false; ses = s; return true };
@@ -33,7 +34,7 @@ async function rpc(fn, a) {
 function logout() {
   // Çıkıştan sonra sayfada müşteri bilgisi kalmasın
   ['pend', 'list', 'cust', 'setWarn', 'adm'].forEach(x => $(x).innerHTML = $(x)._h = ''); found = []; shown = ''; $('cq').value = '';
-  ses = me = shop = known = null; items = []; req++; store.set('ses', null); document.title = 'Kuaför paneli'; $('tabs').hidden = $('out').hidden = true; $('status').hidden = true; only('login'); drawLogin() }
+  ses = me = shop = known = null; only1 = ''; items = []; req++; store.set('ses', null); document.title = 'Kuaför paneli'; $('tabs').hidden = $('out').hidden = true; $('status').hidden = true; only('login'); drawLogin() }
 function drawLogin() {
   $('loginTitle').textContent = signup ? 'İşletme hesabı açın' : 'Giriş yapın'; $('loginBtn').textContent = signup ? 'Hesap aç' : 'Giriş yap';
   $('toSign').textContent = signup ? 'Hesabım var, giriş yap' : 'İşletmem için hesap aç'; $('pass').autocomplete = signup ? 'new-password' : 'current-password'; $('forgot').hidden = signup;
@@ -82,7 +83,7 @@ function go(id) {
   }
 }
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.t) };
-$('shopPick').onchange = e => { shop = me.shops.find(s => s.id === e.target.value); store.set('shop', shop.id); known = null; go('tDay') };
+$('shopPick').onchange = e => { shop = me.shops.find(s => s.id === e.target.value); store.set('shop', shop.id); known = null; only1 = ''; go('tDay') };
 
 // ---- randevular ----
 let ac; document.addEventListener('pointerdown', () => { try { ac ||= new AudioContext(); ac.resume() } catch {} });
@@ -112,15 +113,18 @@ function card(a, full) {
     if (past && ['confirmed', 'noshow'].includes(a.status)) btn('done', 'Geldi', a.status === 'confirmed' ? 'main' : '');
     if (past && ['confirmed', 'done'].includes(a.status)) btn('noshow', 'Gelmedi');
     if (a.phone) b.push(`<a class="btn" href="tel:${esc(a.phone)}">Ara</a>`);
-    if (mob && a.status === 'confirmed' && !past) b.push(`<a class="btn" target="_blank" rel="noopener" href="${esc(wa(a.phone, `Merhaba ${a.name}, ${gun(a.start)} saat ${a.start.slice(11)} ${a.service} randevunuz onaylandı. ${shop.name}`))}">WhatsApp ile bildir</a>`);
+    if (mob && a.status === 'confirmed' && !past) b.push(`<a class="btn" target="_blank" rel="noopener" href="${esc(wa(a.phone, `Merhaba ${a.name}, ${gun(a.start)} saat ${a.start.slice(11)} ${a.service}${many() && a.barber ? ` (${a.barber})` : ''} randevunuz onaylandı. ${shop.name}`))}">WhatsApp ile bildir</a>`);
     if (['pending', 'confirmed'].includes(a.status) && !(past && a.status === 'confirmed')) btn('cancelled', a.status === 'pending' ? 'Reddet' : 'İptal et', 'red');
   }
   return `<div class="card appt ${blk ? 'block' : ''} ${['cancelled', 'noshow'].includes(a.status) ? 'off' : ''}"><div class="t">${esc(a.start.slice(11))}<small>${esc(a.end.slice(11))}</small></div>
   <div class="row sb"><h3>${blk ? 'Kapalı' : esc(a.name) || 'Bilgisi silinmiş müşteri'}</h3>${blk ? '' : `<span class="st ${esc(a.status)}">${DURUM[a.status]}${a.cancelled_by === 'customer' ? ' (müşteri)' : ''}</span>`}</div>
-  <p class="mut">${full ? gun(a.start) + ' • ' : ''}${blk ? esc(a.note) : `${esc(a.service)} • ${tl(a.price)}${a.phone ? ' • <span class="nw">' + esc(tel(a.phone)) + '</span>' : ''}`}</p><div class="row">${b.join('')}</div></div>`;
+  <p class="mut">${full ? gun(a.start) + ' • ' : ''}${many() && a.barber ? `<b>${esc(a.barber)}</b>${blk && !a.note ? '' : ' • '}` : ''}${blk ? esc(a.note) : `${esc(a.service)} • ${tl(a.price)}${a.phone ? ' • <span class="nw">' + esc(tel(a.phone)) + '</span>' : ''}`}</p><div class="row">${b.join('')}</div></div>`;
 }
 function drawDay(p) {
-  const d = items.filter(x => x.start.slice(0, 10) === day), ok = d.filter(x => x.kind === 'booking' && !['cancelled', 'noshow'].includes(x.status));
+  // Gün listesi tek berbere süzülebilir; onay bekleyenler her zaman herkes için görünür
+  const bl = many() ? '<option value="">Tüm berberler</option>' + shop.barbers.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('') : '';
+  if ($('bf')._h !== bl) { $('bf').innerHTML = $('bf')._h = bl; if (!shop.barbers?.some(b => b.id === only1)) only1 = ''; $('bf').value = only1 } $('bfL').hidden = !bl;
+  const d = items.filter(x => x.start.slice(0, 10) === day && (!only1 || x.barber_id === only1)), ok = d.filter(x => x.kind === 'booking' && !['cancelled', 'noshow'].includes(x.status));
   $('dTitle').textContent = (day === now.slice(0, 10) ? 'Bugün, ' : '') + gun(day);
   $('dSum').textContent = `${ok.length} randevu • ${tl(ok.reduce((s, x) => s + x.price, 0))}`;
   const other = p.filter(x => x.start.slice(0, 10) !== day);
@@ -136,27 +140,30 @@ $('tDay').onclick = e => {
     try { await rpc('set_appointment_status', { p_id: a.id, p_status: s }) } finally { await load() }
   });
 };
+$('bf').onchange = e => { only1 = e.target.value; drawDay(items.filter(x => x.status === 'pending' && x.start > now)) };
 const setDay = d => { day = d; load() };
 $('prev').onclick = () => setDay(addDays(day, -1)); $('next').onclick = () => setDay(addDays(day, 1)); $('today').onclick = () => setDay(now.slice(0, 10));
 document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => b.closest('dialog').close());
 const fday = () => day < now.slice(0, 10) ? now.slice(0, 10) : day;
-$('addB').onclick = () => { if (!shop.services.length) return toast('Önce Ayarlar bölümünden hizmet ekleyin.', true); $('bs').innerHTML = shop.services.map(v => `<option value="${esc(v.id)}">${esc(v.name)} (${v.duration} dk)</option>`).join(''); $('bd').value = fday(); $('addD').showModal() };
-$('blockB').onclick = () => { $('kd').value = fday(); $('blockD').showModal() };
+const brOpts = () => (shop.barbers || []).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+$('addB').onclick = () => { $('bb').innerHTML = brOpts(); if (only1) $('bb').value = only1; if (!shop.services.length) return toast('Önce Ayarlar bölümünden hizmet ekleyin.', true); $('bs').innerHTML = shop.services.map(v => `<option value="${esc(v.id)}">${esc(v.name)} (${v.duration} dk)</option>`).join(''); $('bd').value = fday(); $('addD').showModal() };
+$('blockB').onclick = () => { $('kb').innerHTML = (many() ? '<option value="">Tüm berberler</option>' : '') + brOpts(); if (only1) $('kb').value = only1; $('kd').value = fday(); $('blockD').showModal() };
 // Pencere açıkken hata, pencerenin arkasında kalmasın diye form içinde gösterilir
 const dlg = (f, d, fn) => $(f).onsubmit = async e => {
   e.preventDefault(); const b = e.submitter; if (b.disabled) return; b.disabled = true; $(f).querySelector('.err')?.remove();
   try { await fn(); $(d).close(); $(f).reset(); toast('Kaydedildi.'); load() }
   catch (x) { const p = document.createElement('p'); p.className = 'err cancelled'; p.setAttribute('role', 'alert'); p.textContent = x.message; $(f).append(p) } finally { b.disabled = false }
 };
-dlg('addF', 'addD', async () => { await rpc('owner_book', { p_shop: shop.id, p_service: $('bs').value, p_start: $('bd').value + 'T' + $('bt').value, p_name: $('bn').value, p_phone: $('bp').value }); day = $('bd').value });
-dlg('blockF', 'blockD', async () => { await rpc('add_block', { p_shop: shop.id, p_start: $('kd').value + 'T' + $('k1').value, p_end: $('kd').value + 'T' + $('k2').value, p_note: $('kn').value }); day = $('kd').value });
+dlg('addF', 'addD', async () => { await rpc('owner_book', { p_shop: shop.id, p_service: $('bs').value, p_start: $('bd').value + 'T' + $('bt').value, p_name: $('bn').value, p_phone: $('bp').value, p_barber: $('bb').value || null }); if (only1) only1 = $('bf').value = $('bb').value; day = $('bd').value });
+dlg('blockF', 'blockD', async () => { await rpc('add_block', { p_shop: shop.id, p_start: $('kd').value + 'T' + $('k1').value, p_end: $('kd').value + 'T' + $('k2').value, p_note: $('kn').value, p_barber: $('kb').value || null }); day = $('kd').value });
 
 // ---- ayarlar ----
 async function refreshShop() { me = await rpc('my_panel'); shop = me.shops.find(s => s.id === shop.id) }
+const brbRow = b => `<div class="br" data-id="${esc(b.id || '')}"><label>Ad<input class="n" maxlength="24" placeholder="Örnek: Berber Veli" value="${esc(b.name)}"></label><button type="button" data-a="save">Kaydet</button><button type="button" class="red" data-a="del">Kaldır</button></div>`;
 const svcRow = v => `<div class="sv" data-id="${esc(v.id || '')}"><label>Hizmet<input class="n" maxlength="60" value="${esc(v.name)}"></label><label>Fiyat (TL)<input class="p" type="number" min="0" inputmode="numeric" value="${esc(v.price)}"></label><label>Süre (dk)<input class="d" type="number" min="5" max="480" step="5" inputmode="numeric" value="${esc(v.duration)}"></label><div class="row"><button type="button" data-a="save">Kaydet</button><button type="button" class="red" data-a="del">Kaldır</button></div></div>`;
 const drawSvc = () => $('svc').innerHTML = shop.services.map(svcRow).join('');
 function drawSet() {
-  drawSvc(); $('setWarn').hidden = true;
+  $('brb').innerHTML = (shop.barbers || []).map(brbRow).join(''); drawSvc(); $('setWarn').hidden = true;
   $('hours').innerHTML = GUN.map((g, i) => { const h = shop.hours[i + 1]; return `<div class="hr"><label class="chk"><input type="checkbox" id="h${i}" ${h ? 'checked' : ''}>${g}</label><input type="time" id="o${i}" aria-label="${g} açılış" value="${h?.[0] || '09:00'}"><input type="time" id="c${i}" aria-label="${g} kapanış" value="${h?.[1] || '20:00'}"></div>` }).join('');
   $('lunchOn').checked = !!shop.lunch_start; $('ls').value = shop.lunch_start || '12:00'; $('le').value = shop.lunch_end || '13:00';
   $('slot').value = shop.slot_min; $('maxd').value = shop.max_days; $('auto').checked = shop.auto_confirm;
@@ -164,6 +171,17 @@ function drawSet() {
   $('cust').innerHTML = $('cq').value = '';
   $('lnk').textContent = new URL('./?isletme=' + shop.id, location.href).href;
 }
+$('brbAdd').onclick = () => { $('brb').insertAdjacentHTML('beforeend', brbRow({ name: '' })); $('brb').lastElementChild.querySelector('input').focus() };
+$('brb').onclick = e => {
+  const b = e.target.closest('[data-a]'); if (!b) return; const r = b.closest('.br'), id = r.dataset.id || null, name = r.querySelector('.n').value.trim();
+  busy(b, async () => {
+    if (b.dataset.a === 'save') { r.dataset.id = await rpc('save_barber', { p_shop: shop.id, p_id: id, p_name: name }); await refreshShop(); r.querySelector('.n').value = shop.barbers.find(x => x.id === r.dataset.id)?.name ?? name; return toast('Kaydedildi.') }
+    if (!id) return r.remove();
+    const was = shop.barbers.find(x => x.id === id)?.name || name;
+    if (!await ask(`${was} listeden kaldırılsın mı? Geçmiş randevuları kalır, yeni randevu alamaz.`, 'Evet, kaldır')) return;
+    await rpc('remove_barber', { p_shop: shop.id, p_id: id }); await refreshShop(); r.remove(); toast('Berber kaldırıldı.');
+  });
+};
 $('svcAdd').onclick = () => { $('svc').insertAdjacentHTML('beforeend', svcRow({ name: '', price: '', duration: 30 })); $('svc').lastElementChild.querySelector('input').focus() };
 $('svc').onclick = e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const r = b.closest('.sv'), id = r.dataset.id || null, v = c => r.querySelector(c).value.trim();

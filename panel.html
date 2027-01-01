@@ -14,8 +14,10 @@
 <p id="guard" class="note" hidden></p><div id="pend" class="stack"></div>
 <div class="row sb"><h2 id="dTitle"></h2><div class="row"><button id="prev" aria-label="Önceki gün">‹</button><button id="today">Bugün</button><button id="next" aria-label="Sonraki gün">›</button></div></div>
 <div class="row sb"><p class="mut" id="dSum"></p><div class="row"><button id="addB">Randevu ekle</button><button id="blockB">Saat kapat</button></div></div>
+<label id="bfL" hidden>Berber<select id="bf"></select></label>
 <div id="list" class="stack"></div></section>
 <section id="tSet" hidden><h1>Ayarlar</h1>
+<div class="card"><h2>Berberler</h2><p class="mut">Buraya yazdığınız ad müşterinin gördüğü koltuğun sırtında yazar. Her berberin takvimi ayrıdır.</p><div id="brb" class="stack"></div><button id="brbAdd">Berber ekle</button></div>
 <div class="card"><h2>Hizmetler</h2><div id="svc" class="stack"></div><button id="svcAdd">Hizmet ekle</button></div>
 <form id="setForm" class="card"><h2>Çalışma düzeni</h2><div id="hours" class="stack"></div>
 <label class="chk"><input type="checkbox" id="lunchOn">Mola saati var</label><div class="two"><label>Mola başlangıcı<input type="time" id="ls"></label><label>Mola bitişi<input type="time" id="le"></label></div>
@@ -33,7 +35,7 @@
 </main>
 <div id="toast" role="status"></div>
 <dialog id="ask"><form method="dialog"><p id="askText"></p><div class="row"><button value="yes" class="main" id="askYes"></button><button value="no">Vazgeç</button></div></form></dialog>
-<dialog id="addD"><form id="addF"><h2>Randevu ekle</h2><label>Hizmet<select id="bs"></select></label><div class="two"><label>Tarih<input type="date" id="bd" required></label><label>Saat<input type="time" id="bt" required></label></div><label>Müşteri adı<input id="bn" maxlength="60" required></label><label>Telefon (isteğe bağlı)<input id="bp" type="tel"></label><div class="row"><button class="main">Kaydet</button><button type="button" data-x>Vazgeç</button></div></form></dialog>
-<dialog id="blockD"><form id="blockF"><h2>Saat kapat</h2><p class="mut">Müşteriler bu aralığı dolu görür.</p><label>Tarih<input type="date" id="kd" required></label><div class="two"><label>Başlangıç<input type="time" id="k1" required></label><label>Bitiş<input type="time" id="k2" required></label></div><label>Not (yalnızca siz görürsünüz)<input id="kn" maxlength="80"></label><div class="row"><button class="main">Kapat</button><button type="button" data-x>Vazgeç</button></div></form></dialog>
+<dialog id="addD"><form id="addF"><h2>Randevu ekle</h2><label>Berber<select id="bb"></select></label><label>Hizmet<select id="bs"></select></label><div class="two"><label>Tarih<input type="date" id="bd" required></label><label>Saat<input type="time" id="bt" required></label></div><label>Müşteri adı<input id="bn" maxlength="60" required></label><label>Telefon (isteğe bağlı)<input id="bp" type="tel"></label><div class="row"><button class="main">Kaydet</button><button type="button" data-x>Vazgeç</button></div></form></dialog>
+<dialog id="blockD"><form id="blockF"><h2>Saat kapat</h2><p class="mut">Müşteriler bu aralığı dolu görür.</p><label>Berber<select id="kb"></select></label><label>Tarih<input type="date" id="kd" required></label><div class="two"><label>Başlangıç<input type="time" id="k1" required></label><label>Bitiş<input type="time" id="k2" required></label></div><label>Not (yalnızca siz görürsünüz)<input id="kn" maxlength="80"></label><div class="row"><button class="main">Kapat</button><button type="button" data-x>Vazgeç</button></div></form></dialog>
 <script src="ayar.js"></script><script src="ortak.js"></script><script src="panel.js"></script>
 </body></html>

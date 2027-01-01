@@ -31,6 +31,14 @@ button.red{color:var(--bad)}button:disabled{opacity:.45;cursor:default}
 .times button{flex-direction:column;line-height:1.2;padding:8px 4px;min-height:54px;font-size:17px}
 .times button:disabled{opacity:1;background:repeating-linear-gradient(135deg,#151515 0 7px,#1d1d1d 7px 14px);border:1px dashed #444;color:#8f8f8f}
 .times button.full span{text-decoration:line-through}.times small{font-size:13px;font-weight:500}
+.chairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:12px}
+.chair{position:relative;padding:14px 8px 10px;border-radius:18px;border:2px solid var(--line);background:radial-gradient(ellipse at 50% 38%,#3a3330,#1b1918 62%,#121212);container-type:inline-size;transition:border-color .15s,transform .15s;max-width:230px;width:100%}
+.chair img{display:block;width:100%;height:auto}
+.chair span{position:absolute;left:50%;top:38.5%;width:46%;max-height:30%;transform:translate(-50%,-50%);font:700 15px/1.12 Georgia,"Times New Roman",serif;font-size:min(12cqi,calc(70cqi/var(--n)));color:#f7dd9a;text-shadow:0 1px 0 #2a0a07,0 -1px 0 #0008;overflow-wrap:anywhere}
+.chair:hover{border-color:#8d7340}
+.chair.on{background:radial-gradient(ellipse at 50% 38%,#6b5836,#2c241a 65%,#1a1612)!important;border-color:#e9c77d;box-shadow:0 0 0 2px #e9c77d55}.chair.on span{color:#f7dd9a!important;background:none!important}
+.chair.on::after{content:"✓";position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:50%;background:#e9c77d;color:#1a1208;font:800 17px/28px system-ui}
+.br{display:flex;flex-wrap:wrap;gap:8px;align-items:end;border-bottom:1px solid var(--line);padding-bottom:12px}.br label{flex:1 1 180px}
 label{display:grid;gap:5px;font-size:14px;color:#cfcfcf}
 input,select,textarea{font:inherit;font-size:16px;width:100%;min-height:46px;padding:10px 12px;border-radius:10px;border:1px solid #4b4b4b;background:#0d0d0d;color:var(--ink)}
 label.chk{display:flex;gap:10px;align-items:center;font-size:16px;color:var(--ink);min-height:44px}.chk input{width:22px;min-height:22px;height:22px;flex:none;accent-color:#f6f6f6}
