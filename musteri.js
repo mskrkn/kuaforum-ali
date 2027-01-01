@@ -162,7 +162,15 @@ function pickShop(id, quiet) {
 function pickBarber(id) {
   if (barber?.id === id && !$('sService').hidden) return go(service ? 'sTime' : 'sService');
   barber = shop.barbers.find(b => b.id === id); mark($('chairs'), 'id', id); show('sService', true);
-  if (service) { show('sTime', true); pickDay(day); go('sTime'); } else go('sService');
+  if (service) {
+    show('sTime', true);
+    const open = drawDays();
+    if (!open.includes(day)) {
+      if (day) toast(`${barber.name} seçili günde izinli; en yakın müsait gün açıldı.`);
+      pickDay(open[0]);
+    } else pickDay(day);
+    go('sTime');
+  } else go('sService');
 }
 function drawShop() {
   $('shopName').textContent = shop.name;
@@ -170,17 +178,19 @@ function drawShop() {
   $('shopInfo').textContent = shops.length > 1 ? [shop.address, shop.city, shop.phone && tel(shop.phone)].filter(Boolean).join(' • ') : '';
   $('shopInfo').hidden = ! $('shopInfo').textContent;
   const list = shop.barbers || [];
+  const todayDow = now ? dow(now.slice(0, 10)) : 0;
   show('chairsT', list.length); show('chairs', list.length);
   $('chairsT').textContent = list.length > 1 ? 'Berberinizi seçin' : 'Berberiniz';
   $('chairs').classList.toggle('one', list.length === 1);
   $('chairs').innerHTML = list.map(b => {
     const longest = Math.max(5, ...b.name.split(/\s+/).map(w => w.length));
+    const isOffToday = todayDow && (b.off_days || []).includes(todayDow);
     return `<button type="button" class="chair" data-id="${esc(b.id)}" aria-label="${esc(b.name)}">
       <div class="chair-media">
-        <img src="koltuk.webp" alt="" width="480" height="600" loading="eager">
-        <span class="back-name" style="--n:${longest}">${esc(b.name)}</span>
+        <img src="koltuk.webp?v=5" alt="" width="480" height="600" loading="eager">
+        <span class="back-name" style="--n:${longest}">${b.name.trim().split(/\s+/).map(w => `<i>${esc(w)}</i>`).join('')}</span>
       </div>
-      <div class="plate"><b>${esc(b.name)}</b><small>Randevuya açık</small></div>
+      <div class="plate"><b>${esc(b.name)}</b><small${isOffToday ? ' class="off"' : ''}>${isOffToday ? 'Bugün izinli' : 'Randevuya açık'}</small></div>
     </button>`;
   }).join('');
   $('services').innerHTML = shop.services.map(v => `<button type="button" class="opt" data-id="${esc(v.id)}">
@@ -198,11 +208,16 @@ function pickService(id) {
   pickDay(open.includes(day) ? day : open[0]); go('sTime');
 }
 function drawDays() {
-  const today = daysFrom = now.slice(0, 10), list = [];
+  const today = daysFrom = now.slice(0, 10), list = [], off = barber?.off_days || [];
   for (let i = 0; i <= shop.max_days; i++) list.push(addDays(today, i));
-  $('days').innerHTML = list.map(d => `<button type="button" data-d="${d}" ${shop.hours[dow(d)] ? '' : 'disabled'} aria-label="${gun(d)}"><small>${d === today ? 'Bugün' : KISA[dow(d) - 1]}</small>${+d.slice(8)}<small>${AY[+d.slice(5, 7) - 1].slice(0, 3)}</small></button>`).join('');
+  const isOpen = d => !!shop.hours[dow(d)] && !off.includes(dow(d));
+  $('days').innerHTML = list.map(d => {
+    const bOff = !!shop.hours[dow(d)] && off.includes(dow(d));
+    const dis = !isOpen(d);
+    return `<button type="button" data-d="${d}" ${dis ? 'disabled' : ''} aria-label="${gun(d)}${bOff ? ' (izinli)' : ''}"><small>${d === today ? 'Bugün' : KISA[dow(d) - 1]}</small>${+d.slice(8)}<small>${bOff ? 'İzinli' : AY[+d.slice(5, 7) - 1].slice(0, 3)}</small></button>`;
+  }).join('');
   mark($('days'), 'd', day || '-');
-  return list.filter(d => shop.hours[dow(d)]);
+  return list.filter(isOpen);
 }
 async function refreshShops() {
   let r; try { r = await rpc('list_shops'); } catch { return; }

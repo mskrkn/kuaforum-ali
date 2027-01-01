@@ -1,5 +1,5 @@
 // Kuaförüm Ali — hafif PWA Service Worker
-const CACHE = 'ka-v3';
+const CACHE = 'ka-v5';
 const SHELL = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const SHELL = [
   './stil.css',
   './ayar.js',
   './ortak.js',
+  './qr.js',
   './musteri.js',
   './panel.js',
   './manifest.json',

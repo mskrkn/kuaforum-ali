@@ -1,5 +1,5 @@
-let ses = store.get('ses', null), me = null, shop = null, day = '', now = '', items = [], tab = 'tDay', signup = location.hash === '#basvuru', req = 0, known = null, refreshing = null, shown = '', only1 = '', setTab = 'team';
-const SECS = ['login', 'newPass', 'tDay', 'tSet', 'tApply', 'tAdmin'];
+let ses = store.get('ses', null), me = null, shop = null, day = '', now = '', items = [], tab = 'tDay', signup = location.hash === '#basvuru', req = 0, known = null, refreshing = null, shown = '', only1 = '', setTab = 'team', repMode = 'week', moving = null;
+const SECS = ['login', 'newPass', 'tDay', 'tSet', 'tRep', 'tApply', 'tAdmin'];
 const only = id => SECS.forEach(s => $(s).hidden = s !== id);
 
 // ---- oturum ----
@@ -31,8 +31,9 @@ async function rpc(fn, a) {
   catch (e) { if (e.status !== 401) throw e; await renew(); return http('/rest/v1/rpc/' + fn, a, { token: ses.a }); }
 }
 function logout() {
-  ['pend', 'list', 'cust', 'setWarn', 'adm', 'kpis'].forEach(x => { $(x).innerHTML = $(x)._h = ''; });
-  found = []; shown = ''; $('cq').value = '';
+  ['pend', 'list', 'cust', 'setWarn', 'adm', 'kpis', 'repKpis', 'repBarbers', 'repServices', 'repDays'].forEach(x => { $(x).innerHTML = $(x)._h = ''; });
+  $('repStatus').hidden = true;
+  found = []; shown = ''; $('cq').value = ''; moving = null;
   ses = me = shop = known = null; only1 = ''; items = []; req++;
   store.set('ses', null); document.title = 'Kuaför paneli — Kuaförüm Ali';
   $('tabs').hidden = $('out').hidden = true; $('status').hidden = true;
@@ -105,7 +106,7 @@ async function boot() {
   const act = me.shops.filter(s => s.status === 'active');
   shop = act.find(s => s.id === (shop?.id || store.get('shop'))) || act[0] || null;
   const t = [];
-  if (shop) t.push(['tDay', 'Randevular'], ['tSet', 'Ayarlar']);
+  if (shop) t.push(['tDay', 'Randevular'], ['tRep', 'Rapor'], ['tSet', 'Ayarlar']);
   if (me.admin) t.push(['tAdmin', 'Yönetici']);
   if (!shop) t.push(['tApply', 'Başvuru']);
   $('tabs').innerHTML = t.map(([id, n]) => `<button data-t="${id}">${n}</button>`).join('');
@@ -119,6 +120,7 @@ function go(id) {
   tab = id; only(id); $('status').hidden = true;
   $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === id));
   if (id === 'tDay') { $('shopTitle').textContent = shop.name; load(); }
+  if (id === 'tRep') loadReport();
   if (id === 'tSet') drawSet();
   if (id === 'tAdmin') loadAdmin();
   if (id === 'tApply') {
@@ -167,6 +169,7 @@ function card(a, full) {
     if (a.status === 'pending') btn('confirmed', 'Onayla', 'main');
     if (past && ['confirmed', 'noshow'].includes(a.status)) btn('done', 'Geldi', a.status === 'confirmed' ? 'main' : '');
     if (past && ['confirmed', 'done'].includes(a.status)) btn('noshow', 'Gelmedi');
+    if (!past && ['pending', 'confirmed'].includes(a.status)) b.push(`<button class="sm" data-move="${esc(a.id)}">Taşı</button>`);
     if (a.phone) b.push(`<a class="btn sm" href="tel:${esc(a.phone)}">${ICO.phone}Ara</a>`);
     if (mob && a.status === 'confirmed' && !past) {
       b.push(`<a class="btn sm" target="_blank" rel="noopener" href="${esc(wa(a.phone, `Merhaba ${a.name}, ${gun(a.start)} saat ${a.start.slice(11)} ${a.service}${many() && a.barber ? ` (${a.barber})` : ''} randevunuzu hatırlatmak isteriz. ${shop.name}`))}">${ICO.wa}WhatsApp</a>`);
@@ -207,6 +210,12 @@ function drawDay(p) {
 }
 $('tDay').onclick = e => {
   if (e.target.closest('[data-again]')) return load();
+  const mv = e.target.closest('[data-move]');
+  if (mv) {
+    const a = items.find(x => x.id === mv.dataset.move);
+    if (a) openMove(a);
+    return;
+  }
   const b = e.target.closest('[data-s]'); if (!b) return;
   const a = items.find(x => x.id === b.dataset.id), s = b.dataset.s;
   busy(b, async () => {
@@ -223,12 +232,66 @@ document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => b.closest('
 const fday = () => day < now.slice(0, 10) ? now.slice(0, 10) : day;
 const brOpts = () => (shop.barbers || []).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
 
+// ---- boş slot önerisi (Randevu ekle & Taşı) ----
+async function loadFreeSlots(boxId, inputId, barberId, dateStr, durMin) {
+  const box = $(boxId);
+  if (!shop || !barberId || !dateStr) { box.hidden = true; return; }
+  const h = shop.hours[dow(dateStr)];
+  if (!h) { box.hidden = false; box.innerHTML = '<small>İşletme bu gün kapalı (isterseniz elle saat yazabilirsiniz).</small>'; return; }
+  box.hidden = false; box.innerHTML = '<small>Boş saatler yükleniyor…</small>';
+  let busyList = [];
+  try {
+    const r = await http('/rest/v1/rpc/get_busy', { p_shop: shop.id, p_day: dateStr, p_barber: barberId });
+    busyList = r.busy || [];
+  } catch { box.hidden = true; return; }
+  const end = mins(h[1]), ls = shop.lunch_start ? mins(shop.lunch_start) : 1e4, le = shop.lunch_end ? mins(shop.lunch_end) : 1e4;
+  const free = [];
+  for (let m = mins(h[0]); m < end; m += shop.slot_min) {
+    const e = m + (durMin || 30);
+    if (dateStr === now.slice(0, 10) && m <= mins(now.slice(11))) continue;
+    if (m >= ls && m < le) continue;
+    if (e > end || (m < le && e > ls)) continue;
+    if (busyList.some(([a, b]) => m < mins(b) && e > mins(a))) continue;
+    free.push(hhmm(m));
+  }
+  const cur = $(inputId).value;
+  box.innerHTML = free.length
+    ? `<small>Önerilen boş saatler (dokunup seçin):</small><div class="slot-chips">${free.map(t => `<button type="button" data-slot="${t}" class="${t === cur ? 'on' : ''}">${t}</button>`).join('')}</div>`
+    : '<small>Uygun boş saat yok (isterseniz elle saat yazabilirsiniz).</small>';
+  box.onclick = e => {
+    const b = e.target.closest('[data-slot]'); if (!b) return;
+    $(inputId).value = b.dataset.slot;
+    box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  };
+}
+const addDur = () => shop.services.find(v => v.id === $('bs').value)?.duration || 30;
+const syncAddSlots = () => loadFreeSlots('bSlots', 'bt', $('bb').value, $('bd').value, addDur());
+$('bb').onchange = syncAddSlots; $('bs').onchange = syncAddSlots; $('bd').onchange = syncAddSlots;
+$('bt').oninput = () => $('bSlots').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.slot === $('bt').value));
+
 $('addB').onclick = () => {
   $('bb').innerHTML = brOpts(); if (only1) $('bb').value = only1;
   if (!shop.services.length) return toast('Önce Ayarlar bölümünden hizmet ekleyin.', true);
   $('bs').innerHTML = shop.services.map(v => `<option value="${esc(v.id)}">${esc(v.name)} (${v.duration} dk)</option>`).join('');
-  $('bd').value = fday(); $('addD').showModal();
+  $('bd').value = fday();
+  $('addD').showModal();
+  syncAddSlots();
 };
+
+function openMove(a) {
+  moving = a;
+  $('moveInfo').textContent = `${a.name || 'Müşteri'} • ${a.service} • ${gun(a.start)}, ${a.start.slice(11)}`;
+  $('mb').innerHTML = brOpts();
+  $('mb').value = a.barber_id;
+  $('md').value = a.start.slice(0, 10);
+  $('mt').value = a.start.slice(11);
+  $('moveD').showModal();
+  syncMoveSlots();
+}
+const moveDur = () => moving ? Math.max(5, mins(moving.end.slice(11)) - mins(moving.start.slice(11))) : 30;
+const syncMoveSlots = () => loadFreeSlots('mSlots', 'mt', $('mb').value, $('md').value, moveDur());
+$('mb').onchange = syncMoveSlots; $('md').onchange = syncMoveSlots;
+$('mt').oninput = () => $('mSlots').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.slot === $('mt').value));
 function syncAllDay() {
   const on = $('kAll').checked;
   $('k1').disabled = $('k2').disabled = on;
@@ -264,6 +327,13 @@ dlg('blockF', 'blockD', async () => {
   await rpc('add_block', { p_shop: shop.id, p_start: $('kd').value + 'T' + $('k1').value, p_end: $('kd').value + 'T' + $('k2').value, p_note: $('kn').value, p_barber: $('kb').value || null });
   day = $('kd').value;
 });
+dlg('moveF', 'moveD', async () => {
+  if (!moving) return;
+  await rpc('reschedule_appointment', { p_id: moving.id, p_barber: $('mb').value, p_start: $('md').value + 'T' + $('mt').value });
+  day = $('md').value;
+  if (only1) only1 = $('bf').value = $('mb').value;
+  moving = null;
+});
 
 // ---- ayarlar & alt sekmeler ----
 function showSetTab(name) {
@@ -283,7 +353,14 @@ $('setForm').addEventListener('invalid', e => {
 }, true);
 
 async function refreshShop() { me = await rpc('my_panel'); shop = me.shops.find(s => s.id === shop.id); }
-const brbRow = b => `<div class="br" data-id="${esc(b.id || '')}"><label>Ad<input class="n" maxlength="24" placeholder="Örnek: Berber Veli" value="${esc(b.name)}"></label><button type="button" class="sm" data-a="save">Kaydet</button><button type="button" class="sm red" data-a="del">Kaldır</button></div>`;
+const brbRow = b => {
+  const off = new Set(b.off_days || []);
+  const pills = KISA.map((k, i) => `<button type="button" data-d="${i + 1}" class="${off.has(i + 1) ? 'on' : ''}">${k}</button>`).join('');
+  return `<div class="br" data-id="${esc(b.id || '')}">
+    <div class="br-main"><label>Ad<input class="n" maxlength="24" placeholder="Örnek: Berber Veli" value="${esc(b.name)}"></label><button type="button" class="sm" data-a="save">Kaydet</button><button type="button" class="sm red" data-a="del">Kaldır</button></div>
+    <div class="off-wrap"><small>Haftalık izin günleri (seçili günler kapalı görünür):</small><div class="off-pills">${pills}</div></div>
+  </div>`;
+};
 const svcRow = v => `<div class="sv" data-id="${esc(v.id || '')}"><label>Hizmet<input class="n" maxlength="60" value="${esc(v.name)}"></label><label>Fiyat (TL)<input class="p" type="number" min="0" inputmode="numeric" value="${esc(v.price)}"></label><label>Süre (dk)<input class="d" type="number" min="5" max="480" step="5" inputmode="numeric" value="${esc(v.duration)}"></label><div class="row"><button type="button" class="sm" data-a="save">Kaydet</button><button type="button" class="sm red" data-a="del">Kaldır</button></div></div>`;
 const drawSvc = () => $('svc').innerHTML = shop.services.map(svcRow).join('');
 function drawSet() {
@@ -296,14 +373,21 @@ function drawSet() {
   $('cust').innerHTML = $('cq').value = '';
   $('lnk').textContent = new URL('./?isletme=' + shop.id, location.href).href;
   showSetTab(setTab);
+  drawQrPoster();
 }
-$('brbAdd').onclick = () => { $('brb').insertAdjacentHTML('beforeend', brbRow({ name: '' })); $('brb').lastElementChild.querySelector('input').focus(); };
+$('brbAdd').onclick = () => { $('brb').insertAdjacentHTML('beforeend', brbRow({ name: '', off_days: [] })); $('brb').lastElementChild.querySelector('input').focus(); };
 $('brb').onclick = e => {
+  const dp = e.target.closest('[data-d]');
+  if (dp) { dp.classList.toggle('on'); return; }
   const b = e.target.closest('[data-a]'); if (!b) return;
   const r = b.closest('.br'), id = r.dataset.id || null, name = r.querySelector('.n').value.trim();
+  const offDays = [...r.querySelectorAll('.off-pills button.on')].map(x => +x.dataset.d);
   busy(b, async () => {
     if (b.dataset.a === 'save') {
-      r.dataset.id = await rpc('save_barber', { p_shop: shop.id, p_id: id, p_name: name });
+      const payload = { p_shop: shop.id, p_id: id, p_name: name };
+      const hasOffCol = shop.barbers.some(x => Array.isArray(x.off_days)) || offDays.length > 0;
+      if (hasOffCol) payload.p_off_days = offDays;
+      r.dataset.id = await rpc('save_barber', payload);
       await refreshShop();
       r.querySelector('.n').value = shop.barbers.find(x => x.id === r.dataset.id)?.name ?? name;
       return toast('Kaydedildi.');
@@ -372,6 +456,147 @@ $('cust').onclick = e => {
   });
 };
 $('copy').onclick = () => navigator.clipboard.writeText($('lnk').textContent).then(() => toast('Bağlantı kopyalandı.'), () => toast('Kopyalanamadı. Bağlantıya basılı tutup seçin.', true));
+
+// ---- Lüks QR Kod Afişi (indirilebilir PNG + yazdırma) ----
+function renderQrPoster(canvas, W, H, ambImg) {
+  if (!window.makeQR || !shop) return;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const url = cfg.tekIsletme ? new URL('./', location.href).href : new URL('./?isletme=' + shop.id, location.href).href;
+  const sc = W / 1080;
+
+  // Arka plan (sıcak abanoz radyal ışık)
+  const bg = ctx.createRadialGradient(W / 2, H * 0.25, 0, W / 2, H * 0.45, H * 0.85);
+  bg.addColorStop(0, '#231b11'); bg.addColorStop(0.55, '#0f0d0a'); bg.addColorStop(1, '#060504');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+  // Çift altın çerçeve
+  ctx.strokeStyle = 'rgba(230,195,115,0.62)'; ctx.lineWidth = 4 * sc;
+  ctx.strokeRect(44 * sc, 44 * sc, W - 88 * sc, H - 88 * sc);
+  ctx.strokeStyle = 'rgba(230,195,115,0.28)'; ctx.lineWidth = 2 * sc;
+  ctx.strokeRect(60 * sc, 60 * sc, W - 120 * sc, H - 120 * sc);
+
+  // Amblem
+  let curY = 104 * sc;
+  if (ambImg && ambImg.naturalWidth) {
+    const aw = 148 * sc, ah = aw * (ambImg.naturalHeight / ambImg.naturalWidth);
+    ctx.drawImage(ambImg, (W - aw) / 2, curY, aw, ah);
+    curY += ah + 28 * sc;
+  } else curY += 60 * sc;
+
+  // İşletme adı & başlık
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f6df9e';
+  ctx.font = `700 ${Math.round(58 * sc)}px Georgia, serif`;
+  ctx.fillText(shop.name.toLocaleUpperCase('tr-TR'), W / 2, curY + 46 * sc);
+  curY += 72 * sc;
+  ctx.fillStyle = '#c8b895';
+  ctx.font = `600 ${Math.round(28 * sc)}px system-ui, sans-serif`;
+  ctx.fillText('ONLINE RANDEVU', W / 2, curY + 24 * sc);
+  curY += 64 * sc;
+
+  // Beyaz yuvarlak QR kartı
+  const m = window.makeQR(url), N = m.length, qz = 4;
+  const cardSz = 560 * sc, cell = cardSz / (N + qz * 2);
+  const qx = (W - cardSz) / 2, qy = curY;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(qx, qy, cardSz, cardSz, 28 * sc) : ctx.rect(qx, qy, cardSz, cardSz);
+  ctx.fill();
+  ctx.fillStyle = '#110e09';
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    if (m[r][c]) ctx.fillRect(qx + (c + qz) * cell, qy + (r + qz) * cell, Math.ceil(cell), Math.ceil(cell));
+  }
+  curY += cardSz + 54 * sc;
+
+  // Açıklama & telefon
+  ctx.fillStyle = '#f7f3eb';
+  ctx.font = `600 ${Math.round(32 * sc)}px system-ui, sans-serif`;
+  ctx.fillText('Randevu almak için kameranızla okutun', W / 2, curY);
+  curY += 50 * sc;
+  if (shop.phone) {
+    ctx.fillStyle = '#e6c373';
+    ctx.font = `700 ${Math.round(34 * sc)}px Georgia, serif`;
+    ctx.fillText(tel(shop.phone), W / 2, curY);
+    curY += 44 * sc;
+  }
+  ctx.fillStyle = '#a89f91';
+  ctx.font = `400 ${Math.round(22 * sc)}px system-ui, sans-serif`;
+  ctx.fillText(url.replace(/^https?:\/\//, '').slice(0, 48), W / 2, Math.min(H - 92 * sc, curY + 6 * sc));
+}
+let _amb = null;
+function getAmb() {
+  if (_amb) return _amb;
+  _amb = new Promise(res => {
+    const img = new Image();
+    img.onload = () => res(img); img.onerror = () => res(null);
+    img.src = 'amblem.webp';
+  });
+  return _amb;
+}
+async function drawQrPoster() {
+  if (!$('qrCanvas') || !shop || !window.makeQR) return;
+  const img = await getAmb();
+  renderQrPoster($('qrCanvas'), 540, 675, img);
+}
+$('qrDl').onclick = async () => {
+  const img = await getAmb(), c = document.createElement('canvas');
+  renderQrPoster(c, 1080, 1350, img);
+  const a = document.createElement('a');
+  a.href = c.toDataURL('image/png');
+  a.download = 'kuaforum-ali-qr.png';
+  document.body.append(a); a.click(); a.remove();
+  toast('QR afiş indirildi.');
+};
+$('qrPrint').onclick = async () => {
+  const img = await getAmb(), c = document.createElement('canvas');
+  renderQrPoster(c, 1080, 1350, img);
+  const dataUrl = c.toDataURL('image/png');
+  const w = window.open('', '_blank');
+  if (!w) return toast('Yazdırma penceresi açılamadı.', true);
+  w.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>${esc(shop.name)} QR Afiş</title><style>body{margin:0;display:grid;place-items:center;min-height:100vh;background:#fff}img{max-width:92vw;max-height:94vh;box-shadow:0 4px 24px rgba(0,0,0,.15)}@media print{img{max-width:100%;max-height:100%;box-shadow:none}}</style></head><body><img src="${dataUrl}" alt="QR"><script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
+  w.document.close();
+};
+
+// ---- Rapor ----
+function repRange(mode) {
+  const today = (now || new Date().toISOString()).slice(0, 10);
+  if (mode === 'today') return [today, today];
+  if (mode === 'week') return [addDays(today, -6), today];
+  if (mode === 'month') return [today.slice(0, 7) + '-01', today];
+  return [addDays(today, -29), today];
+}
+async function loadReport() {
+  if (!shop) return;
+  $('repNav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.rp === repMode));
+  $('repStatus').hidden = true;
+  $('repKpis').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+  const [from, to] = repRange(repMode);
+  try {
+    const r = await rpc('shop_report', { p_shop: shop.id, p_from: from, p_to: to });
+    $('repKpis').innerHTML = `
+      <div class="kpi gold"><small>Toplam ciro</small><b>${tl(r.revenue)}</b></div>
+      <div class="kpi"><small>Randevu</small><b>${r.active}</b></div>
+      <div class="kpi"><small>Tamamlanan</small><b>${r.done}</b></div>
+      <div class="kpi ${r.cancelled + r.noshow ? 'warn' : ''}"><small>İptal / Gelmedi</small><b>${r.cancelled} / ${r.noshow}</b></div>`;
+    $('repBarbers').innerHTML = r.by_barber.length
+      ? r.by_barber.map(b => `<div class="rep-item"><div><strong>${esc(b.name)}</strong><div class="mut">${b.count} randevu • ${b.done} tamamlandı${b.cancelled + b.noshow ? ` • ${b.cancelled} iptal, ${b.noshow} gelmedi` : ''}</div></div><b>${tl(b.revenue)}</b></div>`).join('')
+      : '<p class="mut">Bu dönemde kayıt yok.</p>';
+    $('repServices').innerHTML = r.by_service.length
+      ? r.by_service.map(v => `<div class="rep-item"><div><strong>${esc(v.name)}</strong><div class="mut">${v.count} adet</div></div><b>${tl(v.revenue)}</b></div>`).join('')
+      : '<p class="mut">Bu dönemde kayıt yok.</p>';
+    const maxRev = Math.max(1, ...r.by_day.map(x => x.revenue));
+    $('repDays').innerHTML = r.by_day.length
+      ? r.by_day.map(x => `<div class="rep-row"><span class="rep-lbl">${+x.day.slice(8)} ${AY[+x.day.slice(5, 7) - 1].slice(0, 3)}</span><div class="rep-track"><div class="rep-fill" style="width:${Math.round((x.revenue / maxRev) * 100)}%"></div></div><span class="rep-val">${tl(x.revenue)}</span></div>`).join('')
+      : '<p class="mut">Bu dönemde ciro kaydı yok.</p>';
+  } catch (e) {
+    $('repKpis').innerHTML = '';
+    $('repBarbers').innerHTML = $('repServices').innerHTML = $('repDays').innerHTML = '';
+    $('repStatus').hidden = false;
+    $('repStatus').textContent = 'Rapor alınamadı: ' + e.message + ' (kurulum/7-faz3.sql dosyasını çalıştırdığınızdan emin olun.)';
+  }
+}
+$('repNav').onclick = e => { const b = e.target.closest('[data-rp]'); if (b) { repMode = b.dataset.rp; loadReport(); } };
 
 // ---- başvuru ve yönetici ----
 $('applyForm').onsubmit = e => {

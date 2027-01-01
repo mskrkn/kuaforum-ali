@@ -12,7 +12,7 @@
   <link rel="manifest" href="panel-manifest.json">
   <link rel="icon" href="ikon-kucuk.png">
   <link rel="apple-touch-icon" href="ikon-192.png">
-  <link rel="stylesheet" href="stil.css">
+  <link rel="stylesheet" href="stil.css?v=5">
 </head>
 <body>
 <header>
@@ -149,6 +149,33 @@
       <p id="lnk" style="overflow-wrap:anywhere;color:var(--gold-hi);font-weight:500"></p>
       <button type="button" id="copy">Bağlantıyı kopyala</button>
     </div>
+
+    <div class="card" id="qrCard" data-sg="share" hidden>
+      <h2>Dükkân QR Kodu &amp; Afiş</h2>
+      <p class="mut">Aynaya veya vitrine asmak için yüksek çözünürlüklü Kuaförüm Ali QR afişini indirin ya da doğrudan yazdırın.</p>
+      <div class="qr-box">
+        <canvas id="qrCanvas" width="360" height="450" aria-label="Randevu QR afişi önizleme"></canvas>
+        <div class="row" style="justify-content:center">
+          <button type="button" class="main sm" id="qrDl">QR Afişi İndir (PNG)</button>
+          <button type="button" class="sm" id="qrPrint">Yazdır</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tRep" hidden>
+    <div><div class="sec-eyebrow">Analiz</div><h1>Rapor</h1></div>
+    <nav id="repNav" class="subtabs" aria-label="Rapor dönemi">
+      <button type="button" data-rp="today">Bugün</button>
+      <button type="button" class="on" data-rp="week">Son 7 gün</button>
+      <button type="button" data-rp="month">Bu ay</button>
+      <button type="button" data-rp="30">Son 30 gün</button>
+    </nav>
+    <p id="repStatus" class="note" hidden></p>
+    <div id="repKpis" class="kpis"></div>
+    <div class="card"><h2>Berber performansı</h2><div id="repBarbers" class="stack"></div></div>
+    <div class="card"><h2>Öne çıkan hizmetler</h2><div id="repServices" class="stack"></div></div>
+    <div class="card"><h2>Günlük ciro dağılımı</h2><div id="repDays" class="rep-bars"></div></div>
   </section>
 
   <section id="tApply" hidden>
@@ -191,6 +218,7 @@
       <label>Tarih<input type="date" id="bd" required></label>
       <label>Saat<input type="time" id="bt" required></label>
     </div>
+    <div id="bSlots" class="slot-wrap" hidden></div>
     <label>Müşteri adı<input id="bn" maxlength="60" required></label>
     <label>Telefon (isteğe bağlı)<input id="bp" type="tel"></label>
     <div class="row"><button class="main">Kaydet</button><button type="button" data-x>Vazgeç</button></div>
@@ -213,8 +241,23 @@
   </form>
 </dialog>
 
-<script src="ayar.js"></script>
-<script src="ortak.js"></script>
-<script src="panel.js"></script>
+<dialog id="moveD">
+  <form id="moveF">
+    <h2>Randevu taşı</h2>
+    <p class="mut" id="moveInfo"></p>
+    <label>Berber<select id="mb"></select></label>
+    <div class="two">
+      <label>Yeni tarih<input type="date" id="md" required></label>
+      <label>Yeni saat<input type="time" id="mt" required></label>
+    </div>
+    <div id="mSlots" class="slot-wrap" hidden></div>
+    <div class="row"><button class="main">Taşı</button><button type="button" data-x>Vazgeç</button></div>
+  </form>
+</dialog>
+
+<script src="ayar.js?v=5"></script>
+<script src="ortak.js?v=5"></script>
+<script src="qr.js?v=5"></script>
+<script src="panel.js?v=5"></script>
 </body>
 </html>
