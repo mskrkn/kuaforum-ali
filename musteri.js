@@ -1,0 +1,188 @@
+let shops = [], now = '', shop, service, day, time, busyList = null, req = 0, lastDraw = '', daysFrom = '', attempt = null;
+const rpc = (fn, a) => http('/rest/v1/rpc/' + fn, a);
+const show = (id, v) => $(id).hidden = !v;
+const go = id => $(id).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+
+async function start() {
+  if (!ready) { $('status').textContent = 'Kurulum tamamlanmadı: ayar.js dosyasına veritabanı bilgileri yazılmalı.'; return }
+  try {
+    const r = await rpc('list_shops'); shops = r.shops; now = r.now;
+  } catch (e) {
+    $('status').innerHTML = `<p>${esc(e.message)}</p><button id="again">Tekrar dene</button>`; $('again').onclick = start; return;
+  }
+  show('status', !shops.length); $('status').textContent = 'Şu an randevu alan işletme yok.';
+  $('name').value = store.get('me', {}).name || ''; $('phone').value = store.get('me', {}).phone || '';
+  loadMine();
+  show('sShop', shops.length > 1);
+  $('shops').innerHTML = shops.map(s => `<button class="opt" data-id="${esc(s.id)}"><span>${esc(s.name)}<small>${esc([s.type, s.city].filter(Boolean).join(', '))}</small></span></button>`).join('');
+  const want = new URLSearchParams(location.search).get('isletme');
+  const first = shops.find(s => s.id === want) || (shops.length === 1 && shops[0]);
+  if (first) pickShop(first.id, true);
+}
+const mark = (box, attr, v) => box.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset[attr] === v); b.setAttribute('aria-pressed', b.dataset[attr] === v) });
+
+function pickShop(id, quiet) {
+  shop = shops.find(s => s.id === id); service = day = time = null; mark($('shops'), 'id', id); drawShop();
+  show('sService', true); show('sTime', false); show('sInfo', false); if (!quiet) go('sService');
+}
+function drawShop() {
+  $('shopName').textContent = shop.name; $('shopInfo').textContent = [shop.address, shop.city, shop.phone && tel(shop.phone)].filter(Boolean).join(' • ');
+  $('services').innerHTML = shop.services.map(v => `<button class="opt" data-id="${esc(v.id)}"><span>${esc(v.name)}<small>${v.duration} dakika</small></span><b>${tl(v.price)}</b></button>`).join('');
+}
+function pickService(id) {
+  service = shop.services.find(v => v.id === id); mark($('services'), 'id', id); time = null;
+  const open = drawDays();
+  show('sTime', true); show('sInfo', false);
+  pickDay(open.includes(day) ? day : open[0]); go('sTime');
+}
+// Gün şeridini bugünden başlatır, seçilebilen günleri döndürür
+function drawDays() {
+  const today = daysFrom = now.slice(0, 10), list = [];
+  for (let i = 0; i <= shop.max_days; i++) list.push(addDays(today, i));
+  $('days').innerHTML = list.map(d => `<button data-d="${d}" ${shop.hours[dow(d)] ? '' : 'disabled'} aria-label="${gun(d)}"><small>${d === today ? 'Bugün' : KISA[dow(d) - 1]}</small>${+d.slice(8)}<small>${AY[+d.slice(5, 7) - 1].slice(0, 3)}</small></button>`).join('');
+  mark($('days'), 'd', day || '-'); return list.filter(d => shop.hours[dow(d)]);
+}
+// Kuaför açık sayfadayken fiyatı, hizmeti veya saatleri değiştirmiş olabilir
+async function refreshShops() {
+  let r; try { r = await rpc('list_shops') } catch { return }
+  shops = r.shops; now = r.now; if (!shop) return;
+  const s = shops.find(x => x.id === shop.id), old = service;
+  if (!s) { shop = service = day = time = null; req++; ['sService', 'sTime', 'sInfo'].forEach(x => show(x, false)); return start() }
+  if (JSON.stringify(s) === JSON.stringify(shop)) return;
+  shop = s; drawShop(); if (!old) return;
+  service = s.services.find(v => v.id === old.id) || null;
+  if (!service) { time = null; req++; show('sTime', false); show('sInfo', false); return toast('Seçtiğiniz hizmet artık sunulmuyor. Başka bir hizmet seçin.', true) }
+  mark($('services'), 'id', service.id);
+  const open = drawDays(); if (!open.includes(day)) return pickDay(open[0]);
+  if (time) { drawSum(); if (service.price !== old.price) toast(`${service.name} fiyatı değişti: ${tl(service.price)}`, true) }
+  if (busyList) drawTimes();
+}
+function pickDay(d) {
+  if (!d) { req++; day = time = null; $('dayTitle').textContent = $('live').textContent = ''; $('times').innerHTML = '<p class="mut">Bu işletme şu an randevuya kapalı.</p>'; return show('sInfo', false) }
+  day = d; time = null; busyList = null; lastDraw = ''; mark($('days'), 'd', d);
+  $('dayTitle').textContent = gun(d); $('times').innerHTML = '<p class="mut">Saatler yükleniyor…</p>'; show('sInfo', false); loadBusy();
+}
+async function loadBusy() {
+  if (!shop || !day) return; const my = ++req;
+  try {
+    const r = await rpc('get_busy', { p_shop: shop.id, p_day: day }); if (my !== req) return;
+    now = r.now;
+    if (daysFrom !== now.slice(0, 10)) { // sayfa gece yarısını açık geçti
+      const open = drawDays(); if (!open.includes(day)) { toast('Yeni güne geçildi. Günü ve saati yeniden seçin.'); return pickDay(open[0]) }
+    }
+    busyList = r.busy; $('live').textContent = 'Canlı • ' + now.slice(11); drawTimes();
+  } catch (e) { if (my === req) { $('live').textContent = 'Bağlantı yok'; if (!busyList) $('times').innerHTML = `<p class="mut">${esc(e.message)}</p>` } }
+}
+function slots() {
+  const h = shop.hours[dow(day)]; if (!h) return [];
+  const end = mins(h[1]), ls = shop.lunch_start ? mins(shop.lunch_start) : 1e4, le = shop.lunch_end ? mins(shop.lunch_end) : 1e4, out = [];
+  for (let m = mins(h[0]); m < end; m += shop.slot_min) {
+    const e = m + service.duration;
+    if (day === now.slice(0, 10) && m <= mins(now.slice(11)) || m >= ls && m < le) continue;
+    const full = busyList.some(([a, b]) => m >= mins(a) && m < mins(b));
+    const short = e > end || m < le && e > ls || busyList.some(([a, b]) => m < mins(b) && e > mins(a));
+    out.push({ t: hhmm(m), s: full ? 'full' : short ? 'short' : '' });
+  }
+  return out;
+}
+function drawTimes() {
+  const list = slots();
+  if (time && list.find(x => x.t === time)?.s !== '') {
+    time = null; show('sInfo', false);
+    // Saati dolduran, yanıtı bize ulaşmamış kendi randevumuz olabilir
+    const full = () => toast('Seçtiğiniz saat az önce doldu. Başka bir saat seçin.', true);
+    if (attempt) settle(attempt.token).then(ok => ok || full()); else full();
+  }
+  const html = !list.length ? '<p class="mut">Bu gün için saat kalmadı. Başka bir gün seçin.</p>' : list.map(x =>
+    `<button data-t="${x.t}" class="${x.s}" ${x.s ? 'disabled' : ''}><span>${x.t}</span>${x.s ? `<small>${x.s === 'full' ? 'Dolu' : 'Süre yetmez'}</small>` : ''}</button>`).join('');
+  if (html !== lastDraw) { $('times').innerHTML = lastDraw = html } mark($('times'), 't', time || '-');
+}
+// ---- Robot kontrolü (Cloudflare Turnstile) ----
+let proof = '', widget = null, botLoading = false;
+function botFail() { $('bot').innerHTML = '<p class="mut">Robot kontrolü yüklenemedi. Reklam engelleyici varsa kapatıp sayfayı yenileyin ya da işletmeyi arayın.</p>' }
+function loadBot() {
+  if (!cfg.turnstile || widget !== null || botLoading) return; botLoading = true; $('bot').hidden = false;
+  const s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+  s.onerror = () => { botLoading = false; s.remove(); botFail() };
+  s.onload = () => {
+    botLoading = false; $('bot').innerHTML = '';
+    widget = turnstile.render('#bot', { sitekey: cfg.turnstile, theme: 'dark', language: 'tr', size: $('bot').clientWidth < 300 ? 'compact' : 'flexible',
+      callback: t => proof = t, 'expired-callback': () => proof = '', 'error-callback': () => { proof = '' } });
+  };
+  document.head.append(s);
+}
+// Yanıt tek kullanımlıktır; her denemeden sonra yenisi istenir
+function newProof() { proof = ''; if (widget !== null) turnstile.reset(widget) }
+async function getProof() {
+  if (!cfg.turnstile) return null;
+  for (let i = 0; i < 80 && !proof; i++) await new Promise(r => setTimeout(r, 100));
+  if (!proof) throw new Error('Robot kontrolü tamamlanmadı. Düğmenin üstündeki kutuyu tamamlayıp tekrar deneyin.');
+  return proof;
+}
+function pickTime(t) {
+  time = t; mark($('times'), 't', t); show('sInfo', true);
+  drawSum(); loadBot(); go('sInfo');
+}
+const drawSum = () => $('sum').textContent = `${gun(day)}, ${time} • ${service.name} • ${tl(service.price)}`;
+function booked(status) {
+  attempt = time = null; show('sInfo', false);
+  toast(status === 'confirmed' ? 'Randevunuz onaylandı.' : 'Randevunuz alındı. Kuaför onaylayınca burada göreceksiniz.');
+}
+// Yanıtı gelmeyen istek aslında kaydolmuş mu?
+async function settle(token) {
+  const b = (await loadMine())?.find(x => x.token === token); if (b) booked(b.status); return !!b;
+}
+async function loadMine() {
+  const tokens = store.get('tokens', []); if (!tokens.length) return show('mine', false);
+  let list; try { list = await rpc('my_bookings', { p_tokens: tokens.slice(-50) }) } catch { return }
+  show('mine', list.length);
+  // Yaklaşanlar en yakından başlar, ardından geçmiş
+  const up = list.filter(b => b.can_cancel).reverse(), old = list.filter(b => !b.can_cancel).slice(0, 3);
+  $('mineList').innerHTML = [...up, ...old].map(b => `<div class="card"><div class="row sb"><span class="big">${gun(b.start)}, ${esc(b.start.slice(11))}</span><span class="st ${esc(b.status)}">${DURUM[b.status]}${b.status === 'cancelled' && b.cancelled_by === 'shop' ? ' (işletme)' : ''}</span></div>
+    <p class="mut">${esc(b.shop)} • ${esc(b.service)} • ${tl(b.price)}</p>${b.can_cancel ? `<div class="row">${b.shop_phone ? `<a class="btn" href="tel:${esc(b.shop_phone)}">Ara</a>${/^05/.test(b.shop_phone) ? `<a class="btn" target="_blank" rel="noopener" href="${esc(wa(b.shop_phone, `Merhaba, ${gun(b.start)} saat ${b.start.slice(11)} için ${b.service} randevusu aldım.`))}">WhatsApp</a>` : ''}` : ''}<button class="red" data-cancel="${esc(b.token)}">İptal et</button></div>` : ''}</div>`).join('');
+  return list;
+}
+$('shops').onclick = e => { const b = e.target.closest('button'); if (b) pickShop(b.dataset.id) };
+$('services').onclick = e => { const b = e.target.closest('button'); if (b) pickService(b.dataset.id) };
+$('days').onclick = e => { const b = e.target.closest('button'); if (b) pickDay(b.dataset.d) };
+$('times').onclick = e => { const b = e.target.closest('button'); if (b) pickTime(b.dataset.t) };
+$('kvkkBtn').onclick = () => {
+  $('kvkkWho').textContent = [shop.legal_name && shop.legal_name !== shop.name ? `${shop.legal_name} (${shop.name})` : shop.name, [shop.address, shop.city].filter(Boolean).join(', '), shop.phone && tel(shop.phone)].filter(Boolean).join(' • ');
+  $('kvkkKeep').textContent = shop.keep_months; $('kvkk').showModal(); $('kvkk').scrollTop = 0;
+};
+$('mineList').onclick = e => {
+  const b = e.target.closest('[data-cancel]'); if (!b) return;
+  busy(b, async () => {
+    if (!await ask('Randevunuz iptal edilsin mi? Saat başkalarına açılacak.', 'Evet, iptal et')) return;
+    await rpc('cancel_booking', { p_token: b.dataset.cancel }); toast('Randevunuz iptal edildi.'); loadMine(); loadBusy();
+  });
+};
+$('form').onsubmit = e => {
+  e.preventDefault();
+  busy($('send'), async () => {
+    if (!time) return;
+    const human = await getProof(); if (!time) return; // beklerken saat dolmuş olabilir
+    const name = $('name').value.trim(), phone = $('phone').value.trim();
+    // Randevu kodu istekten ÖNCE telefona yazılır; yanıt kaybolsa da randevu listede bulunur
+    const key = [shop.id, service.id, day, time, phone].join('|'); if (attempt?.key !== key) attempt = { key, token: uuid() };
+    const { token } = attempt, tokens = store.get('tokens', []); if (!tokens.includes(token)) store.set('tokens', [...tokens, token]);
+    store.set('me', { name, phone });
+    let r;
+    try { r = await rpc('book', { p_shop: shop.id, p_service: service.id, p_start: day + 'T' + time, p_name: name, p_phone: phone, p_token: token, p_price: service.price, p_proof: human }) }
+    catch (err) {
+      if (err.code === 'P0001') { // kesin ret: kayıt açılmadı
+        attempt = null; store.set('tokens', store.get('tokens', []).filter(x => x !== token)); await refreshShops(); if (service) await loadBusy(); throw err;
+      }
+      if (await settle(token)) { loadBusy(); return go('mine') }
+      throw new Error('Yanıt alınamadı. Düğmeye tekrar dokunun; aynı randevu iki kez açılmaz.');
+    } finally { newProof() }
+    booked(r.status);
+    await Promise.all([loadBusy(), loadMine()]); go('mine');
+  });
+};
+// Başkasının aldığı saat birkaç saniye içinde "Dolu" olur
+setInterval(() => { if (!document.hidden && service) loadBusy() }, 7000);
+setInterval(() => { if (!document.hidden) loadMine() }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ready) { refreshShops().then(() => { if (service) loadBusy() }); loadMine() } });
+setInterval(() => { if (!document.hidden && shop) refreshShops() }, 120000);
+start();

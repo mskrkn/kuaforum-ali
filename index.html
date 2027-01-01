@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kuaförüm Ali - Online randevu</title><meta name="description" content="Gününüzü ve saatinizi seçin, kuaför randevunuzu telefonunuzdan alın.">
+<meta name="theme-color" content="#0a0a0a"><link rel="manifest" href="manifest.json"><link rel="icon" href="ikon-kucuk.png"><link rel="apple-touch-icon" href="ikon-192.png"><link rel="stylesheet" href="stil.css"></head>
+<body>
+<header><a class="brand" href="./"><img src="ikon-kucuk.png" alt="" width="36" height="36">KUAFÖRÜM ALİ</a><a class="link" href="panel.html">Kuaför girişi</a></header>
+<main>
+<div class="hero"><img class="logo" src="logo.webp" alt="Kuaförüm Ali, Hair Salon &amp; Barber" width="720" height="724"><div><h1>Gününü seç, saatini ayırt.</h1><p>Boş saatleri canlı gör, randevunu bir dakikada al.</p></div></div>
+<div id="status" class="note" role="status">Yükleniyor…</div>
+<section id="mine" hidden><h2>Randevularım</h2><div id="mineList" class="stack"></div></section>
+<section id="sShop" hidden><h2>Kuaför seçin</h2><div id="shops" class="stack"></div></section>
+<section id="sService" hidden><div><h2 id="shopName"></h2><p class="mut" id="shopInfo"></p></div><h3>Hizmet</h3><div id="services" class="stack"></div></section>
+<section id="sTime" hidden><h3>Gün</h3><div id="days" class="days"></div><div class="row sb"><h3 id="dayTitle"></h3><span class="mut" id="live"></span></div><div id="times" class="times"></div></section>
+<section id="sInfo" hidden><h3>Bilgileriniz</h3>
+<form id="form" class="card"><p class="big" id="sum"></p>
+<div class="two"><label>Ad soyad<input id="name" autocomplete="name" maxlength="60" required></label><label>Telefon<input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="05XX XXX XX XX" maxlength="20" required></label></div>
+<div id="bot" hidden></div>
+<button class="main wide" id="send">Randevuyu al</button>
+<p class="mut">Bilgileriniz yalnızca randevunuz için kullanılır. <button type="button" class="link" id="kvkkBtn">Aydınlatma metni</button></p></form></section>
+</main>
+<footer class="mut">Kuaför müsünüz? <a class="link" href="panel.html#basvuru">İşletmenizi ekleyin</a></footer>
+<div id="toast" role="status"></div>
+<dialog id="ask"><form method="dialog"><p id="askText"></p><div class="row"><button value="yes" class="main" id="askYes"></button><button value="no">Vazgeç</button></div></form></dialog>
+<dialog id="kvkk"><div><h2>Aydınlatma metni</h2>
+<div id="kvkkBody" class="stack">
+<h3>Veri sorumlusu</h3><p id="kvkkWho"></p>
+<h3>Hangi bilgiler, ne için?</h3><p>Ad soyad, telefon numarası ve randevu bilgileriniz (hizmet, tarih, saat, ücret, durum); randevunuzu oluşturmak, onaylamak, yürütmek ve gerektiğinde sizinle iletişim kurmak için işlenir.</p>
+<h3>Nasıl toplanır, hukuki sebebi nedir?</h3><p>Bu sayfadaki formla elektronik ortamda ya da telefonla veya işletmede randevu aldığınızda işletme tarafından kaydedilerek toplanır. Hukuki sebep, 6698 sayılı Kanunun 5. maddesinin 2. fıkrasının (c) bendidir: sizinle kurulan hizmet ilişkisi için işlemenin gerekli olması. Sahte randevuları önlemeye yönelik işlemlerde ise aynı fıkranın (f) bendi, yani işletmenin meşru menfaatidir.</p>
+<h3>Kimlerle paylaşılır?</h3><p>Bilgilerinizi işletme ve teknik işletim için platform yöneticisi görebilir. Veritabanı, hizmet sağlayıcı Supabase'in yurt dışındaki sunucularında tutulur; yurt dışına aktarım Kanunun 9. maddesine tabidir. Sayfa GitHub üzerinden yayımlanır; sahte randevuları önlemek için Cloudflare Turnstile robot kontrolü kullanılır. Sayfayı kullandığınızda IP adresiniz, Cloudflare'e ayrıca tarayıcınıza ait teknik bilgiler, bu sağlayıcılara ulaşır. Diğer müşteriler yalnızca saatin dolu olduğunu görür.</p>
+<h3>Ne kadar saklanır?</h3><p>Randevu tarihinden <span id="kvkkKeep"></span> ay sonra adınız ve telefonunuz silinir; randevu kaydı kimliğiniz olmadan kalır. Aynı bağlantıdan çok sayıda randevu alınmasını önlemek için IP adresinizin geri çevrilemeyen bir özeti 24 saatlik sayım için tutulur, ardından silinir. Adınız, telefonunuz ve randevu kodlarınız kolaylık için bu telefonun tarayıcısında da tutulur; tarayıcınızın site verilerini temizleyerek silebilirsiniz.</p>
+<h3>Haklarınız</h3><p>Kanunun 11. maddesine göre; verilerinizin işlenip işlenmediğini öğrenme, işlenmişse bilgi isteme, işlenme amacını ve amacına uygun kullanılıp kullanılmadığını öğrenme, yurt içinde veya yurt dışında aktarıldığı kişileri bilme, eksik veya yanlış işlenmişse düzeltilmesini, şartları oluştuğunda silinmesini veya yok edilmesini ve bu işlemlerin verilerin aktarıldığı kişilere bildirilmesini isteme, yalnızca otomatik sistemlerle yapılan analiz sonucu aleyhinize çıkan bir sonuca itiraz etme ve kanuna aykırı işleme nedeniyle zarara uğrarsanız zararın giderilmesini isteme haklarına sahipsiniz.</p>
+<p>Başvurunuzu yukarıdaki adrese yazılı olarak iletebilirsiniz. Başvurular en geç 30 gün içinde sonuçlandırılır.</p></div><form method="dialog"><button class="main">Kapat</button></form></div></dialog>
+<script src="ayar.js"></script><script src="ortak.js"></script><script src="musteri.js"></script>
+</body></html>

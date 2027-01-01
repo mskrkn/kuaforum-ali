@@ -1,0 +1,226 @@
+let ses = store.get('ses', null), me = null, shop = null, day = '', now = '', items = [], tab = 'tDay', signup = location.hash === '#basvuru', req = 0, known = null, refreshing = null, shown = '';
+const SECS = ['login', 'newPass', 'tDay', 'tSet', 'tApply', 'tAdmin'];
+const only = id => SECS.forEach(s => $(s).hidden = s !== id);
+
+// ---- oturum ----
+const keep = r => { ses = { a: r.access_token, r: r.refresh_token, e: Date.now() + r.expires_in * 1000, u: r.user?.id }; store.set('ses', ses) };
+// Panel iki pencerede açıksa oturumu biri yeniler, diğeri onun yenilediğini kullanır
+const adopt = () => { const s = store.get('ses', null); if (!s || !ses || s.r === ses.r) return false; ses = s; return true };
+async function swap(old) {
+  if (!ses) throw new Error('Giriş yapın.');
+  adopt(); if (ses.r !== old && Date.now() < ses.e - 60000) return;
+  let r; try { r = await http('/auth/v1/token?grant_type=refresh_token', { refresh_token: ses.r }) } catch (e) { if (adopt()) return; throw e }
+  if (!ses) throw new Error('Giriş yapın.'); // beklerken çıkış yapılmış
+  keep(r);
+}
+addEventListener('storage', e => {
+  if (e.key !== 'ka2_ses') return; const s = store.get('ses', null), u = ses?.u;
+  if (!s) { if (ses) logout(); return }
+  const fresh = !ses || u !== s.u; ses = s; if (fresh && $('newPass').hidden) boot();
+});
+async function renew() {
+  // Aynı anda birden çok istek tek yenilemeyi bekler
+  const old = ses?.r;
+  refreshing ||= (navigator.locks ? navigator.locks.request('ka2_ses', () => swap(old)) : swap(old)).finally(() => refreshing = null);
+  try { await refreshing } catch (e) { if (!e.net && e.status < 500) { logout(); throw new Error('Oturumunuz kapandı. Tekrar giriş yapın.') } throw e }
+}
+async function rpc(fn, a) {
+  if (!ses) throw new Error('Giriş yapın.');
+  if (Date.now() > ses.e - 60000) await renew();
+  try { return await http('/rest/v1/rpc/' + fn, a, { token: ses.a }) }
+  catch (e) { if (e.status !== 401) throw e; await renew(); return http('/rest/v1/rpc/' + fn, a, { token: ses.a }) }
+}
+function logout() {
+  // Çıkıştan sonra sayfada müşteri bilgisi kalmasın
+  ['pend', 'list', 'cust', 'setWarn', 'adm'].forEach(x => $(x).innerHTML = $(x)._h = ''); found = []; shown = ''; $('cq').value = '';
+  ses = me = shop = known = null; items = []; req++; store.set('ses', null); document.title = 'Kuaför paneli'; $('tabs').hidden = $('out').hidden = true; $('status').hidden = true; only('login'); drawLogin() }
+function drawLogin() {
+  $('loginTitle').textContent = signup ? 'İşletme hesabı açın' : 'Giriş yapın'; $('loginBtn').textContent = signup ? 'Hesap aç' : 'Giriş yap';
+  $('toSign').textContent = signup ? 'Hesabım var, giriş yap' : 'İşletmem için hesap aç'; $('pass').autocomplete = signup ? 'new-password' : 'current-password'; $('forgot').hidden = signup;
+}
+const AUTH = { invalid_credentials: 'E-posta veya şifre hatalı.', email_not_confirmed: 'Önce e-postanıza gelen onay bağlantısına dokunun.', user_already_exists: 'Bu e-postayla hesap var. Giriş yapın.', weak_password: 'Daha güçlü bir şifre seçin.', over_email_send_rate_limit: 'Çok fazla e-posta istendi. Bir saat sonra deneyin.', over_request_rate_limit: 'Çok fazla deneme yapıldı. Biraz bekleyin.', signup_disabled: 'Yeni hesap açma kapalı.', same_password: 'Yeni şifre eskisinden farklı olmalı.' };
+const auth = (p, b, o) => http('/auth/v1/' + p, b, o).catch(e => { if (AUTH[e.code]) e.message = AUTH[e.code]; throw e });
+const here = () => encodeURIComponent(location.origin + location.pathname);
+$('toSign').onclick = () => { signup = !signup; drawLogin() };
+$('loginForm').onsubmit = e => { e.preventDefault(); busy($('loginBtn'), async () => {
+  const b = { email: $('email').value.trim(), password: $('pass').value };
+  const r = await auth(signup ? 'signup?redirect_to=' + here() : 'token?grant_type=password', b); $('pass').value = '';
+  if (!r.access_token) { signup = false; drawLogin(); return toast('Hesabınız açıldı. E-postanıza gelen bağlantıyla onaylayıp giriş yapın.') }
+  keep(r); await boot();
+}) };
+$('forgot').onclick = e => busy(e.target, async () => {
+  const email = $('email').value.trim(); if (!email) throw new Error('Önce e-postanızı yazın.');
+  await auth('recover?redirect_to=' + here(), { email }); toast('Bu e-posta kayıtlıysa şifre yenileme bağlantısı gönderildi.');
+});
+$('newPassForm').onsubmit = e => { e.preventDefault(); busy(e.submitter, async () => { await auth('user', { password: $('pass2').value }, { token: ses.a, method: 'PUT' }); toast('Şifreniz değişti.'); await boot() }) };
+$('out').onclick = async () => { if (!await ask('Panelden çıkılsın mı?', 'Çıkış yap')) return; const t = ses?.a; logout(); http('/auth/v1/logout?scope=local', {}, { token: t }).catch(() => {}) };
+
+// ---- açılış ----
+async function boot() {
+  $('status').hidden = true;
+  try { me = await rpc('my_panel') } catch (e) { if (!ses) return toast(e.message, true); only(''); $('status').hidden = false; $('status').innerHTML = `<p>${esc(e.message)}</p><button id="again">Tekrar dene</button>`; $('again').onclick = boot; return }
+  // Robot koruması yarım kaldıysa kuaför bilsin
+  const g = !me.guard ? 'Robot koruması kapalı: takvim sahte randevularla doldurulabilir. Kurulum belgesindeki "Robot koruması" adımını tamamlayın.'
+    : !cfg.turnstile ? 'Müşteriler şu an randevu alamıyor: ayar.js dosyasında Turnstile "Site Key" eksik.' : '';
+  $('guard').textContent = g; $('guard').hidden = !g;
+  now = me.now; day ||= now.slice(0, 10); $('out').hidden = false;
+  const act = me.shops.filter(s => s.status === 'active'); shop = act.find(s => s.id === (shop?.id || store.get('shop'))) || act[0] || null;
+  const t = []; if (shop) t.push(['tDay', 'Randevular'], ['tSet', 'Ayarlar']); if (me.admin) t.push(['tAdmin', 'Yönetici']); if (!shop) t.push(['tApply', 'Başvuru']);
+  $('tabs').innerHTML = t.map(([id, n]) => `<button data-t="${id}">${n}</button>`).join(''); $('tabs').hidden = t.length < 2;
+  $('shopPickL').hidden = act.length < 2; $('shopPick').innerHTML = act.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''); if (shop) $('shopPick').value = shop.id;
+  go(t.some(x => x[0] === tab) ? tab : t[0][0]);
+}
+function go(id) {
+  tab = id; only(id); $('status').hidden = true; $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === id));
+  if (id === 'tDay') { $('shopTitle').textContent = shop.name; load() }
+  if (id === 'tSet') drawSet(); if (id === 'tAdmin') loadAdmin();
+  if (id === 'tApply') {
+    const s = me.shops.find(x => x.status === 'pending') || me.shops.find(x => x.status === 'suspended');
+    $('applyForm').hidden = !!s; const old = me.shops.find(x => x.status === 'rejected');
+    const m = s ? (s.status === 'pending' ? `${s.name} başvurusu inceleniyor. Onaylanınca paneliniz burada açılacak.` : `${s.name} şu an yayında değil. Platform yöneticisiyle görüşün.`) : old ? `${old.name} başvurusu onaylanmadı. Bilgileri düzeltip yeniden başvurabilirsiniz.` : '';
+    $('status').hidden = !m; $('status').textContent = m;
+  }
+}
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.t) };
+$('shopPick').onchange = e => { shop = me.shops.find(s => s.id === e.target.value); store.set('shop', shop.id); known = null; go('tDay') };
+
+// ---- randevular ----
+let ac; document.addEventListener('pointerdown', () => { try { ac ||= new AudioContext(); ac.resume() } catch {} });
+function ding() { try { [660, 880].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.value = .15; o.connect(g).connect(ac.destination); o.start(ac.currentTime + i * .18); o.stop(ac.currentTime + i * .18 + .16) }) } catch {} }
+async function load() {
+  if (!shop) return; const my = ++req, key = shop.id + day;
+  if (shown !== key) { // başka günün ya da işletmenin listesi yeni başlığın altında kalmasın
+    if (!shown.startsWith(shop.id)) { items = []; $('pend').innerHTML = $('pend')._h = '' }
+    shown = ''; $('dTitle').textContent = gun(day); $('dSum').textContent = ''; $('list').innerHTML = $('list')._h = '<p class="note">Yükleniyor…</p>';
+  }
+  try {
+    const r = await rpc('shop_appointments', { p_shop: shop.id, p_day: day }); if (my !== req) return;
+    now = r.now; items = r.items; shown = key; const p = items.filter(x => x.status === 'pending' && x.start > now);
+    if (known && p.some(x => !known.has(x.id))) { ding(); toast('Yeni randevu talebi var.') }
+    known = new Set(p.map(x => x.id)); document.title = (p.length ? `(${p.length}) ` : '') + 'Kuaför paneli'; drawDay(p);
+  } catch (e) { if (my !== req || !ses) return;
+    if (shown === key) $('dSum').textContent = 'Liste güncellenemedi: ' + e.message;
+    else { $('list').innerHTML = $('list')._h = `<div class="note"><p>Bu günün listesi alınamadı: ${esc(e.message)}</p><button data-again>Tekrar dene</button></div>` }
+  }
+}
+function card(a, full) {
+  const blk = a.kind === 'block', past = a.start <= now, b = [], mob = /^05/.test(a.phone);
+  const btn = (s, t, c = '') => b.push(`<button class="${c}" data-id="${esc(a.id)}" data-s="${s}">${t}</button>`);
+  if (blk) btn('cancelled', 'Saati aç');
+  else {
+    if (a.status === 'pending') btn('confirmed', 'Onayla', 'main');
+    if (past && ['confirmed', 'noshow'].includes(a.status)) btn('done', 'Geldi', a.status === 'confirmed' ? 'main' : '');
+    if (past && ['confirmed', 'done'].includes(a.status)) btn('noshow', 'Gelmedi');
+    if (a.phone) b.push(`<a class="btn" href="tel:${esc(a.phone)}">Ara</a>`);
+    if (mob && a.status === 'confirmed' && !past) b.push(`<a class="btn" target="_blank" rel="noopener" href="${esc(wa(a.phone, `Merhaba ${a.name}, ${gun(a.start)} saat ${a.start.slice(11)} ${a.service} randevunuz onaylandı. ${shop.name}`))}">WhatsApp ile bildir</a>`);
+    if (['pending', 'confirmed'].includes(a.status) && !(past && a.status === 'confirmed')) btn('cancelled', a.status === 'pending' ? 'Reddet' : 'İptal et', 'red');
+  }
+  return `<div class="card appt ${blk ? 'block' : ''} ${['cancelled', 'noshow'].includes(a.status) ? 'off' : ''}"><div class="t">${esc(a.start.slice(11))}<small>${esc(a.end.slice(11))}</small></div>
+  <div class="row sb"><h3>${blk ? 'Kapalı' : esc(a.name) || 'Bilgisi silinmiş müşteri'}</h3>${blk ? '' : `<span class="st ${esc(a.status)}">${DURUM[a.status]}${a.cancelled_by === 'customer' ? ' (müşteri)' : ''}</span>`}</div>
+  <p class="mut">${full ? gun(a.start) + ' • ' : ''}${blk ? esc(a.note) : `${esc(a.service)} • ${tl(a.price)}${a.phone ? ' • <span class="nw">' + esc(tel(a.phone)) + '</span>' : ''}`}</p><div class="row">${b.join('')}</div></div>`;
+}
+function drawDay(p) {
+  const d = items.filter(x => x.start.slice(0, 10) === day), ok = d.filter(x => x.kind === 'booking' && !['cancelled', 'noshow'].includes(x.status));
+  $('dTitle').textContent = (day === now.slice(0, 10) ? 'Bugün, ' : '') + gun(day);
+  $('dSum').textContent = `${ok.length} randevu • ${tl(ok.reduce((s, x) => s + x.price, 0))}`;
+  const other = p.filter(x => x.start.slice(0, 10) !== day);
+  const h1 = other.length ? `<h2>Diğer günlerde onay bekleyen ${other.length} randevu</h2>` + other.map(x => card(x, true)).join('') : '';
+  const h2 = (shop.services.length ? '' : '<p class="note">Müşterilerin sizi görebilmesi için Ayarlar bölümünden en az bir hizmet ekleyin.</p>') + (d.map(x => card(x)).join('') || '<p class="note">Bu gün için kayıt yok.</p>');
+  for (const [id, h] of [['pend', h1], ['list', h2]]) if ($(id)._h !== h) $(id).innerHTML = $(id)._h = h;
+}
+$('tDay').onclick = e => {
+  if (e.target.closest('[data-again]')) return load();
+  const b = e.target.closest('[data-s]'); if (!b) return; const a = items.find(x => x.id === b.dataset.id), s = b.dataset.s;
+  busy(b, async () => {
+    if (s === 'cancelled' && a.kind !== 'block' && !await ask(`${a.name}, ${gun(a.start)} ${a.start.slice(11)} randevusu iptal edilsin mi? Müşteriye ayrıca haber vermeniz gerekir.`, 'Evet, iptal et')) return;
+    try { await rpc('set_appointment_status', { p_id: a.id, p_status: s }) } finally { await load() }
+  });
+};
+const setDay = d => { day = d; load() };
+$('prev').onclick = () => setDay(addDays(day, -1)); $('next').onclick = () => setDay(addDays(day, 1)); $('today').onclick = () => setDay(now.slice(0, 10));
+document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => b.closest('dialog').close());
+const fday = () => day < now.slice(0, 10) ? now.slice(0, 10) : day;
+$('addB').onclick = () => { if (!shop.services.length) return toast('Önce Ayarlar bölümünden hizmet ekleyin.', true); $('bs').innerHTML = shop.services.map(v => `<option value="${esc(v.id)}">${esc(v.name)} (${v.duration} dk)</option>`).join(''); $('bd').value = fday(); $('addD').showModal() };
+$('blockB').onclick = () => { $('kd').value = fday(); $('blockD').showModal() };
+// Pencere açıkken hata, pencerenin arkasında kalmasın diye form içinde gösterilir
+const dlg = (f, d, fn) => $(f).onsubmit = async e => {
+  e.preventDefault(); const b = e.submitter; if (b.disabled) return; b.disabled = true; $(f).querySelector('.err')?.remove();
+  try { await fn(); $(d).close(); $(f).reset(); toast('Kaydedildi.'); load() }
+  catch (x) { const p = document.createElement('p'); p.className = 'err cancelled'; p.setAttribute('role', 'alert'); p.textContent = x.message; $(f).append(p) } finally { b.disabled = false }
+};
+dlg('addF', 'addD', async () => { await rpc('owner_book', { p_shop: shop.id, p_service: $('bs').value, p_start: $('bd').value + 'T' + $('bt').value, p_name: $('bn').value, p_phone: $('bp').value }); day = $('bd').value });
+dlg('blockF', 'blockD', async () => { await rpc('add_block', { p_shop: shop.id, p_start: $('kd').value + 'T' + $('k1').value, p_end: $('kd').value + 'T' + $('k2').value, p_note: $('kn').value }); day = $('kd').value });
+
+// ---- ayarlar ----
+async function refreshShop() { me = await rpc('my_panel'); shop = me.shops.find(s => s.id === shop.id) }
+const svcRow = v => `<div class="sv" data-id="${esc(v.id || '')}"><label>Hizmet<input class="n" maxlength="60" value="${esc(v.name)}"></label><label>Fiyat (TL)<input class="p" type="number" min="0" inputmode="numeric" value="${esc(v.price)}"></label><label>Süre (dk)<input class="d" type="number" min="5" max="480" step="5" inputmode="numeric" value="${esc(v.duration)}"></label><div class="row"><button type="button" data-a="save">Kaydet</button><button type="button" class="red" data-a="del">Kaldır</button></div></div>`;
+const drawSvc = () => $('svc').innerHTML = shop.services.map(svcRow).join('');
+function drawSet() {
+  drawSvc(); $('setWarn').hidden = true;
+  $('hours').innerHTML = GUN.map((g, i) => { const h = shop.hours[i + 1]; return `<div class="hr"><label class="chk"><input type="checkbox" id="h${i}" ${h ? 'checked' : ''}>${g}</label><input type="time" id="o${i}" aria-label="${g} açılış" value="${h?.[0] || '09:00'}"><input type="time" id="c${i}" aria-label="${g} kapanış" value="${h?.[1] || '20:00'}"></div>` }).join('');
+  $('lunchOn').checked = !!shop.lunch_start; $('ls').value = shop.lunch_start || '12:00'; $('le').value = shop.lunch_end || '13:00';
+  $('slot').value = shop.slot_min; $('maxd').value = shop.max_days; $('auto').checked = shop.auto_confirm;
+  $('sn').value = shop.name; $('sp').value = shop.phone; $('sc').value = shop.city; $('sa').value = shop.address; $('sl').value = shop.legal_name; $('km').value = shop.keep_months;
+  $('cust').innerHTML = $('cq').value = '';
+  $('lnk').textContent = new URL('./?isletme=' + shop.id, location.href).href;
+}
+$('svcAdd').onclick = () => { $('svc').insertAdjacentHTML('beforeend', svcRow({ name: '', price: '', duration: 30 })); $('svc').lastElementChild.querySelector('input').focus() };
+$('svc').onclick = e => {
+  const b = e.target.closest('[data-a]'); if (!b) return; const r = b.closest('.sv'), id = r.dataset.id || null, v = c => r.querySelector(c).value.trim();
+  busy(b, async () => {
+    if (b.dataset.a === 'save') { if (!v('.n') || v('.p') === '' || !v('.d')) throw new Error('Hizmet adı, fiyat ve süreyi yazın.'); await rpc('save_service', { p_shop: shop.id, p_id: id, p_name: v('.n'), p_price: Math.round(+v('.p')), p_duration: Math.round(+v('.d')) }) }
+    else if (id) { if (!await ask(`${v('.n')} listeden kaldırılsın mı? Alınmış randevular etkilenmez.`, 'Evet, kaldır')) return; await rpc('remove_service', { p_shop: shop.id, p_id: id }) }
+    else { r.remove(); return }
+    const was = r.dataset.id; await refreshShop();
+    if (b.dataset.a === 'del') r.remove(); else if (!was) r.dataset.id = shop.services.at(-1).id; toast('Kaydedildi.');
+  });
+};
+$('setForm').onsubmit = e => { e.preventDefault(); busy(e.submitter, async () => {
+  const hours = {}; GUN.forEach((_, i) => { if ($('h' + i).checked) hours[i + 1] = [$('o' + i).value, $('c' + i).value] });
+  $('setWarn').hidden = true;
+  const out = await rpc('save_shop', { p_shop: shop.id, p: { name: $('sn').value, phone: $('sp').value, city: $('sc').value, address: $('sa').value, slot_min: $('slot').value, max_days: $('maxd').value, auto_confirm: $('auto').checked, legal_name: $('sl').value, keep_months: $('km').value, lunch_start: $('lunchOn').checked ? $('ls').value : '', lunch_end: $('lunchOn').checked ? $('le').value : '', hours } });
+  if (out?.length) {
+    $('setWarn').innerHTML = `<p><b>${out.length} randevu yeni çalışma düzeninizin dışında kaldı.</b> Kendiliğinden iptal edilmedi; müşterilerle görüşün ya da Randevular sekmesinden iptal edin.</p>` + out.slice(0, 20).map(x => `<p>${gun(x.start)}, ${esc(x.start.slice(11))} • ${esc(x.name)}</p>`).join('') + (out.length > 20 ? `<p>ve ${out.length - 20} randevu daha</p>` : '');
+    $('setWarn').hidden = false;
+  }
+  await refreshShop(); toast('Ayarlar kaydedildi.');
+}) };
+// Müşterinin bilgi edinme ve silme talebi
+let found = [];
+async function findCust() {
+  found = await rpc('find_customers', { p_shop: shop.id, p_q: $('cq').value });
+  $('cust').innerHTML = found.map((c, i) => `<div class="card"><h3>${esc(c.names.join(', '))}</h3><p class="mut">${c.phone ? esc(tel(c.phone)) : 'Telefon yok'} • ${c.count} randevu • son: ${gun(c.last)} ${c.last.slice(0, 4)}</p>${c.upcoming ? '<p class="mut">İleri tarihli randevusu var. Silmek için önce onu iptal edin.</p>' : `<div class="row"><button type="button" class="red" data-c="${i}">Bilgilerini sil</button></div>`}</div>`).join('') || '<p class="note">Kayıt bulunamadı.</p>';
+}
+$('custF').onsubmit = e => { e.preventDefault(); busy($('custF').querySelector('button'), findCust) };
+$('cust').onclick = e => {
+  const b = e.target.closest('[data-c]'); if (!b) return; const c = found[b.dataset.c];
+  busy(b, async () => {
+    if (!await ask(`${c.names.join(', ')}${c.phone ? ' (' + tel(c.phone) + ')' : ''} adlı müşterinin adı ve telefonu ${c.count} randevudan silinsin mi? Bu işlem geri alınamaz.`, 'Evet, sil')) return;
+    await rpc('erase_customer', { p_shop: shop.id, p_phone: c.phone, p_name: c.names[0] }); await findCust(); toast('Müşterinin bilgileri silindi.');
+  });
+};
+$('copy').onclick = () => navigator.clipboard.writeText($('lnk').textContent).then(() => toast('Bağlantı kopyalandı.'), () => toast('Kopyalanamadı. Bağlantıya basılı tutup seçin.', true));
+
+// ---- başvuru ve yönetici ----
+$('applyForm').onsubmit = e => { e.preventDefault(); busy(e.submitter, async () => { await rpc('apply_shop', { p_name: $('an').value, p_owner: $('ao').value, p_phone: $('ap').value, p_city: $('ac').value, p_address: $('aa').value, p_type: $('at').value }); toast('Başvurunuz gönderildi.'); tab = 'tApply'; await boot() }) };
+const SDUR = { pending: ['İnceleniyor', 'pending'], active: ['Yayında', 'confirmed'], suspended: ['Durduruldu', 'cancelled'], rejected: ['Reddedildi', 'cancelled'] };
+async function loadAdmin() {
+  try {
+    const l = await rpc('admin_shops'), b = (s, st, t, c = '') => `<button class="${c}" data-id="${esc(s.id)}" data-st="${st}" data-n="${esc(s.name)}">${t}</button>`;
+    $('adm').innerHTML = l.map(s => `<div class="card"><div class="row sb"><h3>${esc(s.name)}</h3><span class="st ${SDUR[s.status][1]}">${SDUR[s.status][0]}</span></div><p class="mut">${esc([s.type, s.owner, s.phone && tel(s.phone), s.city, s.address].filter(Boolean).join(' • '))}</p><div class="row">${s.status === 'pending' ? b(s, 'active', 'Onayla', 'main') + b(s, 'rejected', 'Reddet', 'red') : s.status === 'active' ? b(s, 'suspended', 'Yayını durdur', 'red') : b(s, 'active', 'Yayına al')}</div></div>`).join('');
+  } catch (e) { toast(e.message, true) }
+}
+$('adm').onclick = e => { const b = e.target.closest('[data-st]'); if (b) busy(b, async () => { if (b.dataset.st !== 'active' && !await ask(`${b.dataset.n} müşterilere kapatılsın mı?`, 'Evet')) return; await rpc('admin_set_shop', { p_shop: b.dataset.id, p_status: b.dataset.st }); await loadAdmin(); toast('Güncellendi.') }) };
+
+setInterval(() => { if (ses && shop && tab === 'tDay' && $('newPass').hidden) load() }, 10000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ses && shop && tab === 'tDay') load() });
+(function init() {
+  if (!ready) { $('status').hidden = false; $('status').textContent = 'Kurulum tamamlanmadı: ayar.js dosyasına veritabanı bilgileri yazılmalı.'; return }
+  // E-postadaki onay / şifre yenileme bağlantısından dönüş
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('access_token')) { keep({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_in: +h.get('expires_in') || 3600 }); history.replaceState(null, '', location.pathname); if (h.get('type') === 'recovery') return only('newPass') }
+  // Süresi dolmuş ya da kullanılmış e-posta bağlantısı
+  const bad = h.get('error') || h.get('error_code'); if (bad) history.replaceState(null, '', location.pathname);
+  const why = 'E-postadaki bağlantının süresi dolmuş veya daha önce kullanılmış. Şifre yenilemek için "Şifremi unuttum" düğmesiyle yeni bağlantı isteyin.';
+  if (ses) boot().then(() => { if (bad) toast(why, true) }); else { only('login'); drawLogin(); if (bad) { $('status').textContent = why; $('status').hidden = false } }
+})();
