@@ -35,7 +35,8 @@ function pickBarber(id) {
   if (service) { show('sTime', true); pickDay(day); go('sTime') } else go('sService');
 }
 function drawShop() {
-  $('shopName').textContent = shop.name; $('shopInfo').textContent = [shop.address, shop.city, shop.phone && tel(shop.phone)].filter(Boolean).join(' • ');
+  $('shopName').textContent = shop.name; show('shopName', shops.length > 1); // tek işletmede ad zaten üst çubukta
+  $('shopInfo').textContent = [shop.address, shop.city, shop.phone && tel(shop.phone)].filter(Boolean).join(' • ');
   const list = shop.barbers || []; show('chairsT', list.length); show('chairs', list.length); $('chairsT').textContent = list.length > 1 ? 'Berberinizi seçin' : 'Berberiniz';
   // Ad koltuğun sırtına sığsın diye en uzun kelimeye göre küçülür
   $('chairs').innerHTML = list.map(b => `<button class="chair" data-id="${esc(b.id)}" aria-label="${esc(b.name)}"><img src="koltuk.svg" alt="" width="240" height="300"><span style="--n:${Math.max(6, ...b.name.split(' ').map(w => w.length))}">${esc(b.name)}</span></button>`).join('');
