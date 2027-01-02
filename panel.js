@@ -119,7 +119,7 @@ async function boot() {
 function go(id) {
   tab = id; only(id); $('status').hidden = true;
   $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === id));
-  if (id === 'tDay') { $('shopTitle').textContent = shop.name; load(); }
+  if (id === 'tDay') { $('shopTitle').textContent = shop.name; drawPushBar(); load(); }
   if (id === 'tRep') loadReport();
   if (id === 'tSet') drawSet();
   if (id === 'tAdmin') loadAdmin();
@@ -172,7 +172,7 @@ function card(a, full) {
     if (!past && ['pending', 'confirmed'].includes(a.status)) b.push(`<button class="sm" data-move="${esc(a.id)}">Taşı</button>`);
     if (a.phone) b.push(`<a class="btn sm" href="tel:${esc(a.phone)}">${ICO.phone}Ara</a>`);
     if (mob && a.status === 'confirmed' && !past) {
-      b.push(`<a class="btn sm" target="_blank" rel="noopener" href="${esc(wa(a.phone, `Merhaba ${a.name}, ${gun(a.start)} saat ${a.start.slice(11)} ${a.service}${many() && a.barber ? ` (${a.barber})` : ''} randevunuzu hatırlatmak isteriz. ${shop.name}`))}">${ICO.wa}WhatsApp</a>`);
+      b.push(`<a class="btn sm" target="_blank" rel="noopener" href="${esc(wa(a.phone, `Merhaba ${a.name}, ${gun(a.start)} saat ${a.start.slice(11)} ${a.service}${many() && a.barber ? ` (${a.barber})` : ''} randevunuz onaylandı. ${shop.name}`))}">${ICO.wa}WhatsApp</a>`);
     }
     if (['pending', 'confirmed'].includes(a.status) && !(past && a.status === 'confirmed')) btn('cancelled', a.status === 'pending' ? 'Reddet' : 'İptal et', 'red');
   }
@@ -221,6 +221,12 @@ $('tDay').onclick = e => {
   busy(b, async () => {
     if (s === 'cancelled' && a.kind !== 'block' && !await ask(`${a.name}, ${gun(a.start)} ${a.start.slice(11)} randevusu iptal edilsin mi? Müşteriye ayrıca haber vermeniz gerekir.`, 'Evet, iptal et')) return;
     try { await rpc('set_appointment_status', { p_id: a.id, p_status: s }); } finally { await load(); }
+    if (s === 'confirmed' && a.kind !== 'block' && /^05/.test(a.phone || '')) {
+      const msg = `Merhaba ${a.name}, ${gun(a.start)} saat ${a.start.slice(11)} ${a.service}${many() && a.barber ? ` (${a.barber})` : ''} randevunuz onaylandı. ${shop.name}`;
+      if (await ask(`${a.name} randevusu onaylandı. Müşteriye WhatsApp ile onay mesajı gönderilsin mi?`, 'WhatsApp gönder')) {
+        window.open(wa(a.phone, msg), '_blank', 'noopener');
+      }
+    }
   });
 };
 $('bf').onchange = e => { only1 = e.target.value; drawDay(items.filter(x => x.status === 'pending' && x.start > now)); };
@@ -456,6 +462,52 @@ $('cust').onclick = e => {
   });
 };
 $('copy').onclick = () => navigator.clipboard.writeText($('lnk').textContent).then(() => toast('Bağlantı kopyalandı.'), () => toast('Kopyalanamadı. Bağlantıya basılı tutup seçin.', true));
+
+// ---- Doğrudan Telefon Bildirimi (Web Push) ----
+async function drawPushBar() {
+  const box = $('pushCard');
+  if (!shop || !cfg.vapidPublic) { box.hidden = true; return; }
+  box.hidden = false;
+  if (isIosNonPwa()) {
+    box.className = 'push-bar';
+    box.innerHTML = `<div class="pb-info"><span class="pb-title">${ICO.bell}Telefon bildirimi (iPhone)</span><small class="mut">Safari menüsünden "Ana ekrana ekle" yapıp uygulamayı oradan açarak bildirimleri açabilirsiniz.</small></div>`;
+    return;
+  }
+  if (!pushSupported()) { box.hidden = true; return; }
+  const sub = await getPushSub();
+  const savedShop = store.get('pushShop', '');
+  const on = !!(sub && savedShop === shop.id);
+  box.className = 'push-bar' + (on ? ' on' : '');
+  if (on) {
+    box.innerHTML = `<div class="pb-info"><span class="pb-title">${ICO.bell}Telefon bildirimleri açık</span><small class="mut">Yeni randevu ve iptaller ekran kilitliyken de sesli düşer.</small></div>
+      <div class="row"><button type="button" class="sm" id="pushTest">Test gönder</button><button type="button" class="sm red" id="pushOff">Kapat</button></div>`;
+    $('pushTest').onclick = () => busy($('pushTest'), async () => {
+      await rpc('test_owner_push', { p_shop: shop.id, p_endpoint: sub.endpoint });
+      toast('Deneme bildirimi gönderildi.');
+    });
+    $('pushOff').onclick = () => busy($('pushOff'), async () => {
+      await rpc('remove_owner_push', { p_shop: shop.id, p_endpoint: sub.endpoint }).catch(() => {});
+      await sub.unsubscribe().catch(() => {});
+      store.set('pushShop', null);
+      toast('Bu cihazda bildirimler kapatıldı.');
+      drawPushBar();
+    });
+  } else {
+    const pick = many()
+      ? `<select id="pushBrb" aria-label="Bildirim berberi"><option value="">Tüm berberler</option>${shop.barbers.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select>`
+      : '';
+    box.innerHTML = `<div class="pb-info"><span class="pb-title">${ICO.bell}Telefon bildirimi kapalı</span><small class="mut">Yeni talep ve iptaller doğrudan bu telefona düşsün (Telegram ile birlikte çalışır).</small></div>
+      <div class="row">${pick}<button type="button" class="main sm" id="pushOn">Bildirimleri aç</button></div>`;
+    $('pushOn').onclick = () => busy($('pushOn'), async () => {
+      const s = await subscribePush();
+      const brb = $('pushBrb') ? ($('pushBrb').value || null) : null;
+      await rpc('save_owner_push', { p_shop: shop.id, p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_barber: brb });
+      store.set('pushShop', shop.id);
+      toast('Telefon bildirimleri açıldı! "Test gönder" ile deneyebilirsiniz.');
+      drawPushBar();
+    });
+  }
+}
 
 // ---- Lüks QR Kod Afişi (indirilebilir PNG + yazdırma) ----
 function renderQrPoster(canvas, W, H, ambImg) {

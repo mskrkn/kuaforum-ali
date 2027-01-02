@@ -187,7 +187,7 @@ function drawShop() {
     const isOffToday = todayDow && (b.off_days || []).includes(todayDow);
     return `<button type="button" class="chair" data-id="${esc(b.id)}" aria-label="${esc(b.name)}">
       <div class="chair-media">
-        <img src="koltuk.webp?v=5" alt="" width="480" height="600" loading="eager">
+        <img src="koltuk.webp?v=6" alt="" width="480" height="600" loading="eager">
         <span class="back-name" style="--n:${longest}">${b.name.trim().split(/\s+/).map(w => `<i>${esc(w)}</i>`).join('')}</span>
       </div>
       <div class="plate"><b>${esc(b.name)}</b><small${isOffToday ? ' class="off"' : ''}>${isOffToday ? 'Bugün izinli' : 'Randevuya açık'}</small></div>
@@ -364,7 +364,28 @@ function booked(b) {
   $('doneCal').onclick = () => addCal(c);
   $('doneCopy').hidden = !b.token;
   $('doneCopy').onclick = () => copyText(trackUrl(b.token), 'Takip bağlantısı kopyalandı. İstediğiniz tarayıcıdan açabilirsiniz.');
+  const pushOn = b.token && store.get('pushToks', []).includes(b.token);
+  const canAskPush = !!b.token && pushSupported() && !isIosNonPwa();
+  $('donePush').hidden = !canAskPush;
+  $('iosTip').hidden = !b.token || !isIosNonPwa() || !cfg.vapidPublic;
+  if (canAskPush) {
+    $('donePush').innerHTML = pushOn ? `${ICO.check} Bildirimler açık` : `${ICO.bell} Randevu onay/değişiklik bildirimi al`;
+    $('donePush').disabled = pushOn;
+    $('donePush').onclick = () => busy($('donePush'), async () => {
+      await enableCustPush(b.token);
+      $('donePush').innerHTML = `${ICO.check} Bildirimler açık`;
+      $('donePush').disabled = true;
+      loadMine();
+    });
+  }
   if (!$('done').open) $('done').showModal();
+}
+async function enableCustPush(token) {
+  const sub = await subscribePush();
+  await rpc('save_customer_push', { p_token: token, p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth });
+  const list = store.get('pushToks', []);
+  if (!list.includes(token)) store.set('pushToks', [...list, token].slice(-50));
+  toast('Bildirimler açıldı! Onay veya saat değişikliğinde telefonunuza bildirim düşecek.');
 }
 $('done').onclose = () => go('mine');
 
@@ -382,8 +403,11 @@ async function loadMine() {
   show('mine', list.length); mineNow = list;
   const active = list.filter(b => b.can_cancel || b.cancel_locked).reverse();
   const old = list.filter(b => !b.can_cancel && !b.cancel_locked).slice(0, 3);
+  const pushToks = store.get('pushToks', []);
+  const showPushBtn = pushSupported() && !isIosNonPwa();
   $('mineList').innerHTML = [...active, ...old].map(b => {
     const canAct = b.can_cancel || b.cancel_locked;
+    const pOn = pushToks.includes(b.token);
     return `<div class="card mine-card s-${esc(b.status)}">
       <div class="row sb">
         <span class="big tnum">${gun(b.start)}, ${esc(b.start.slice(11))}</span>
@@ -393,6 +417,7 @@ async function loadMine() {
       ${canAct ? `<div class="row">
         ${b.shop_phone ? `<a class="btn sm" href="tel:${esc(b.shop_phone)}">${ICO.phone}Ara</a>${/^05/.test(b.shop_phone) ? `<a class="btn sm" target="_blank" rel="noopener" href="${esc(wa(b.shop_phone, `Merhaba, ${gun(b.start)} saat ${b.start.slice(11)} için ${b.service} randevusu aldım.`))}">${ICO.wa}WhatsApp</a>` : ''}` : ''}
         <button type="button" class="sm" data-cal="${esc(b.token)}">${ICO.calendar}Takvim</button>
+        ${showPushBtn ? `<button type="button" class="sm" data-push="${esc(b.token)}" ${pOn ? 'disabled' : ''}>${pOn ? ICO.check + 'Bildirim açık' : ICO.bell + 'Bildirim al'}</button>` : ''}
         <button type="button" class="sm" data-copy="${esc(b.token)}">${ICO.copy}Takip linki</button>
         ${b.can_cancel ? `<button type="button" class="sm red" data-cancel="${esc(b.token)}">İptal et</button>` : ''}
       </div>
@@ -418,6 +443,8 @@ function openKvkk() {
 $('kvkkBtn').onclick = openKvkk;
 
 $('mineList').onclick = e => {
+  const p = e.target.closest('[data-push]');
+  if (p) return busy(p, async () => { await enableCustPush(p.dataset.push); loadMine(); });
   const c = e.target.closest('[data-copy]');
   if (c) return copyText(trackUrl(c.dataset.copy), 'Takip bağlantısı kopyalandı.');
   const k = e.target.closest('[data-cal]');

@@ -914,3 +914,22 @@ footer {
 .rep-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 .rep-item:last-child { border-bottom: 0; padding-bottom: 0; }
 .rep-item b { color: var(--gold-hi); font-family: var(--font-serif); font-size: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ---- Web Push Bildirim Çubuğu ---- */
+.push-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(26, 22, 17, 0.94), rgba(18, 15, 12, 0.94));
+}
+.push-bar.on { border-color: rgba(126, 224, 160, 0.34); background: rgba(126, 224, 160, 0.05); }
+.push-bar .pb-info { display: grid; gap: 2px; min-width: 0; flex: 1 1 200px; }
+.push-bar .pb-title { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 650; color: var(--ink); }
+.push-bar .pb-title .ic { color: var(--gold); width: 16px; height: 16px; }
+.push-bar.on .pb-title .ic { color: var(--ok); }
+.push-bar select { min-height: 36px; padding: 5px 10px; font-size: 13px; width: auto; min-width: 145px; }

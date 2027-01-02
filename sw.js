@@ -1,5 +1,5 @@
 // Kuaförüm Ali — hafif PWA Service Worker
-const CACHE = 'ka-v5';
+const CACHE = 'ka-v6';
 const SHELL = [
   './',
   './index.html',
@@ -69,4 +69,37 @@ self.addEventListener('fetch', e => {
       })
       .catch(() => caches.match(req).then(r => r || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
   );
+});
+
+// ---- Doğrudan Telefon Bildirimi (Web Push) ----
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Kuaförüm Ali', body: e.data ? e.data.text() : '' }; }
+  const title = d.title || 'Kuaförüm Ali';
+  const opts = {
+    body: d.body || '',
+    icon: d.icon || 'ikon-192.png',
+    badge: d.badge || 'ikon-kucuk.png',
+    tag: d.tag || 'ka-notif',
+    renotify: true,
+    vibrate: [180, 80, 180],
+    data: { url: d.url || './' },
+  };
+  e.waitUntil(self.registration.showNotification(title, opts));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const target = (e.notification.data && e.notification.data.url) || './';
+  e.waitUntil((async () => {
+    const abs = new URL(target, self.location.href).href;
+    const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      if (w.url.split('?')[0] === abs.split('?')[0] && 'focus' in w) {
+        if ('navigate' in w && abs.includes('?r=')) await w.navigate(abs).catch(() => {});
+        return w.focus();
+      }
+    }
+    return clients.openWindow(abs);
+  })());
 });

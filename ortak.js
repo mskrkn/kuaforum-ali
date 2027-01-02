@@ -113,3 +113,47 @@ function svcIcon(name) {
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+
+// ---- Web Push yardımcıları ----
+const isIosNonPwa = () =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) &&
+  !(window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone);
+
+const pushSupported = () =>
+  !!(cfg.vapidPublic && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
+
+const b64ToU8 = b64 => {
+  const pad = '='.repeat((4 - b64.length % 4) % 4);
+  const bin = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(bin, c => c.charCodeAt(0));
+};
+
+const subToJson = sub => {
+  const j = sub.toJSON();
+  return { endpoint: j.endpoint, p256dh: j.keys?.p256dh || '', auth: j.keys?.auth || '' };
+};
+
+async function getPushSub() {
+  if (!pushSupported()) return null;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    return await reg.pushManager.getSubscription();
+  } catch { return null; }
+}
+
+async function subscribePush() {
+  if (isIosNonPwa()) throw new Error('iPhone\'da bildirim almak için önce Safari menüsünden "Ana ekrana ekle" yapıp uygulamayı oradan açın.');
+  if (!pushSupported()) throw new Error('Bu tarayıcı bildirimleri desteklemiyor.');
+  if (Notification.permission === 'denied') throw new Error('Bildirim izni engellenmiş. Tarayıcı site ayarlarından izin verin.');
+  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('Bildirim izni verilmedi.');
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: b64ToU8(cfg.vapidPublic),
+    });
+  }
+  return subToJson(sub);
+}
